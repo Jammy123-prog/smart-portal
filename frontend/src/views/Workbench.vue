@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowUp, Grid, Monitor, Star, StarFilled, TopRight } from '@element-plus/icons-vue'
+import { ArrowUp, Grid, MagicStick, Monitor, Star, StarFilled, TopRight } from '@element-plus/icons-vue'
 import IconTile from '@/components/IconTile.vue'
 import HealthDot from '@/components/HealthDot.vue'
+import WidgetPanel from '@/components/WidgetPanel.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePortalStore } from '@/stores/portal'
 import { useTabsStore } from '@/stores/tabs'
 import { useRouter } from 'vue-router'
-import type { PortalApp } from '@/types'
+import type { Agent, PortalApp } from '@/types'
 
 defineOptions({ name: 'WorkbenchView' })
 
@@ -86,6 +87,26 @@ async function toggleFavorite(app: PortalApp) {
   ElMessage.success(on ? `已将「${app.name}」加入常用` : `已取消常用「${app.name}」`)
 }
 
+// ---------- 智能体 ----------
+/** 智能体沿用应用图标的显示方式 */
+const agentTile = (a: Agent): PortalApp => ({
+  id: a.id,
+  categoryId: 0,
+  name: a.name,
+  url: '',
+  icon: a.icon,
+  iconBg: a.iconBg,
+  description: a.description ?? '',
+  openMode: 'BLANK',
+  sort: 0,
+  status: 1,
+})
+
+function openAgent(a: Agent) {
+  tabs.add({ key: 'chat', path: '/chat', title: 'AI 助手' })
+  router.push({ name: 'chat', query: { agent: a.id } })
+}
+
 // ---------- 拖拽排序（仅宫格视图，按用户保存） ----------
 const dragId = ref<number | null>(null)
 type Group = (typeof portal.groups)[number]
@@ -117,7 +138,9 @@ onActivated(() => (portal.loaded ? portal.refreshRecent().catch(() => undefined)
     <div class="head">
       <div class="title">
         <h2>工作台</h2>
-        <span class="meta sp-mono">{{ groups.length }} 个分组 · {{ total }} 个应用</span>
+        <span class="meta sp-mono">
+          {{ groups.length }} 个分组 · {{ total }} 个应用<template v-if="portal.agents.length"> · {{ portal.agents.length }} 个智能体</template>
+        </span>
       </div>
       <div class="tools">
         <div class="chips">
@@ -146,6 +169,37 @@ onActivated(() => (portal.loaded ? portal.refreshRecent().catch(() => undefined)
     <el-empty v-else-if="!loading && total === 0" description="没有匹配的应用">
       <el-button v-if="auth.isAdmin" type="primary" @click="router.push('/apps')">去添加应用</el-button>
     </el-empty>
+
+    <!-- 小组件：待办、快捷笔记、用量概览 -->
+    <WidgetPanel v-if="!loadError" />
+
+    <!-- 智能体 -->
+    <section v-if="!category && portal.agents.length" class="group sp-card">
+      <div class="group-head">
+        <span class="g-title"><el-icon class="agent-icon"><MagicStick /></el-icon>智能体</span>
+        <span class="count sp-mono">{{ portal.agents.length }}</span>
+        <span class="agent-hint">预设好角色设定的对话入口，点击直接开始</span>
+        <el-button v-if="auth.isAdmin" link type="primary" size="small" class="agent-manage" @click="router.push('/models')">
+          管理智能体
+        </el-button>
+      </div>
+      <div class="grid" :class="{ list: view === 'list' }">
+        <template v-for="a in portal.agents" :key="a.id">
+          <div v-if="view === 'grid'" class="card" tabindex="0" role="button" @click="openAgent(a)" @keydown.enter="openAgent(a)">
+            <span class="tile-wrap">
+              <IconTile :app="agentTile(a)" />
+            </span>
+            <span class="name">{{ a.name }}</span>
+          </div>
+          <div v-else class="row" @click="openAgent(a)">
+            <IconTile :app="agentTile(a)" :size="32" />
+            <span class="r-name">{{ a.name }}</span>
+            <span class="r-desc">{{ a.description }}</span>
+            <span class="r-cat">智能体</span>
+          </div>
+        </template>
+      </div>
+    </section>
 
     <!-- 我的常用 -->
     <section v-if="!category" class="group sp-card">
@@ -336,6 +390,17 @@ onActivated(() => (portal.loaded ? portal.refreshRecent().catch(() => undefined)
 }
 .star {
   color: #f5b942;
+}
+.agent-icon {
+  color: #8a5cd6;
+}
+.agent-hint {
+  color: var(--sp-text-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+.agent-manage {
+  margin-left: auto;
 }
 .count {
   color: var(--sp-text-2);

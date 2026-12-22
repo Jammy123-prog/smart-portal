@@ -5,8 +5,12 @@ import com.smartportal.common.BusinessException;
 import com.smartportal.common.R;
 import com.smartportal.module.model.dto.ChatReq;
 import com.smartportal.module.model.dto.ChatResp;
+import com.smartportal.module.model.dto.CompareReq;
+import com.smartportal.module.model.dto.CompareResp;
 import com.smartportal.module.model.entity.ChatConversationDO;
 import com.smartportal.module.model.service.ChatService;
+import com.smartportal.module.model.service.CommandService;
+import com.smartportal.module.model.service.CompareService;
 import com.smartportal.security.UserContextHolder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -37,12 +41,14 @@ import java.util.concurrent.Executors;
 @RequiredArgsConstructor
 public class ChatController {
 
-    /** 流式事件统一为 data:{"type":"delta|end|error", "data": ...} */
+    /** 流式事件统一为 data:{"type":"delta|reset|end|error", "data": ...} */
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final ExecutorService STREAM_POOL = Executors.newVirtualThreadPerTaskExecutor();
 
     private final ChatService chatService;
+    private final CompareService compareService;
+    private final CommandService commandService;
 
     @Operation(summary = "同步对话")
     @PostMapping("/chat")
@@ -57,7 +63,9 @@ public class ChatController {
         SseEmitter emitter = new SseEmitter(0L);
         STREAM_POOL.execute(() -> {
             try {
-                ChatResp resp = chatService.chatStream(userId, req, delta -> send(emitter, "delta", Map.of("content", delta)));
+                // reset：主模型失败并切换到备用模型时，通知前端清空已输出的内容
+                ChatResp resp = chatService.chatStream(userId, req, delta -> send(emitter, "delta", Map.of("content", delta)),
+                        () -> send(emitter, "reset", null));
                 send(emitter, "end", resp);
             } catch (BusinessException e) {
                 send(emitter, "error", Map.of("code", e.getCode(), "msg", e.getMessage()));
@@ -68,6 +76,21 @@ public class ChatController {
             }
         });
         return emitter;
+    }
+
+    @Operation(summary = "模型对比：同一问题发给多个模型")
+    @PostMapping("/chat/compare")
+    public R<CompareResp> compare(@Valid @RequestBody CompareReq req) {
+        return R.ok(compareService.compare(UserContextHolder.getUserId(), req));
+    }
+
+    @Operation(summary = "自然语言指令：返回要执行的操作")
+    @PostMapping("/command")
+    public R<CommandService.CommandResult> command(@Valid @RequestBody CommandReq req) {
+        return R.ok(commandService.interpret(UserContextHolder.getUserId(), req.text()));
+    }
+
+    public record CommandReq(@NotBlank(message = "指令内容不能为空") @Size(max = 500, message = "指令最长 500 字") String text) {
     }
 
     @Operation(summary = "会话列表")
@@ -108,7 +131,10 @@ public class ChatController {
 
     private static void send(SseEmitter emitter, String type, Object payload) {
         try {
-            Map<String, Object> frame = Map.of("type", type, "data", payload);
+            // LinkedHashMap 允许空值（如 reset 事件不带数据）
+            Map<String, Object> frame = new java.util.LinkedHashMap<>();
+            frame.put("type", type);
+            frame.put("data", payload);
             emitter.send(SseEmitter.event().data(JSON.writeValueAsString(frame)));
         } catch (IOException | IllegalStateException e) {
             emitter.completeWithError(e);

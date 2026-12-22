@@ -24,6 +24,8 @@ const enabledProviders = computed(() => providersCount.value)
 const providersCount = ref(0)
 const overview = computed(() => stats.value?.overview)
 
+const money = (n: number | null | undefined) => (n ? String(parseFloat(n.toFixed(4))) : '0')
+
 async function load() {
   loading.value = true
   try {
@@ -125,7 +127,7 @@ onUnmounted(() => {
       <div class="sp-stat sp-card">
         <div class="label">调用成功率</div>
         <div class="value" :class="{ bad: (overview?.successRate ?? 100) < 90 }">{{ overview?.successRate ?? 0 }}<small>%</small></div>
-        <div class="sub">消耗 {{ overview?.tokens ?? 0 }} token</div>
+        <div class="sub">消耗 {{ overview?.tokens ?? 0 }} token · 估算费用 ¥{{ money(overview?.cost) }}</div>
       </div>
     </div>
 
@@ -139,6 +141,24 @@ onUnmounted(() => {
         <div v-show="hasProviderData" ref="providerEl" class="canvas"></div>
         <el-empty v-if="!hasProviderData" :image-size="80" description="暂无模型调用" class="canvas-empty" />
       </div>
+    </div>
+
+    <div v-if="stats?.byProvider.length" class="sp-card rank">
+      <div class="chart-title">各模型用量（近 {{ days }} 天）</div>
+      <el-table :data="stats.byProvider" size="small">
+        <el-table-column prop="code" label="模型" min-width="140" class-name="sp-mono" />
+        <el-table-column prop="calls" label="调用次数" width="110" />
+        <el-table-column label="成功率" width="100">
+          <template #default="{ row }">{{ row.calls ? Math.round((row.success * 100) / row.calls) : 0 }}%</template>
+        </el-table-column>
+        <el-table-column prop="tokens" label="token" width="120" />
+        <el-table-column label="平均耗时" width="120">
+          <template #default="{ row }">{{ row.avgCostMs }} ms</template>
+        </el-table-column>
+        <el-table-column label="费用" width="120">
+          <template #default="{ row }">¥{{ money(row.cost) }}</template>
+        </el-table-column>
+      </el-table>
     </div>
 
     <div class="sp-card rank">

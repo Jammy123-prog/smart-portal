@@ -89,6 +89,21 @@ public class UserService {
         userMapper.updateById(user);
     }
 
+    /** 删除用户：不能删除自己；用户名有唯一约束，逻辑删除前先改写用户名，以便以后重建同名账号 */
+    @Transactional
+    public void delete(Long id) {
+        UserDO user = requireUser(id);
+        if (user.getId().equals(UserContextHolder.getUserId())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "不能删除当前登录账号");
+        }
+        String name = user.getUsername();
+        userMapper.update(null, Wrappers.<UserDO>lambdaUpdate()
+                .eq(UserDO::getId, id)
+                .set(UserDO::getUsername, name.substring(0, Math.min(name.length(), 50)) + "#deleted#" + id)
+                .set(UserDO::getStatus, 0));
+        userMapper.deleteById(id);
+    }
+
     /** 本人修改昵称 / 密码 */
     public void updateProfile(Long userId, UserRequests.Profile req) {
         UserDO user = requireUser(userId);

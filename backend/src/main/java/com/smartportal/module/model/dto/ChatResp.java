@@ -12,7 +12,17 @@ public class ChatResp {
 
     private String title;
 
+    /** 本次对话选定的供应商 code；发生故障降级时回答来自备用模型 */
     private String providerCode;
+
+    /** 实际生成回答的供应商 code */
+    private String usedProviderCode;
+
+    /** 是否因主模型调用失败而切换到了备用模型 */
+    private Boolean switched;
+
+    /** 所属智能体 id */
+    private Long agentId;
 
     private ChatMessage reply;
 
@@ -26,12 +36,15 @@ public class ChatResp {
         r.conversationId = conversationId;
         r.title = title;
         r.providerCode = providerCode;
+        r.usedProviderCode = providerCode;
+        r.switched = false;
         r.reply = reply;
         r.promptTokens = pt;
         r.completionTokens = ct;
         return r;
     }
 
-    public record History(Long conversationId, String title, String providerCode, List<ChatMessage> messages) {
+    public record History(Long conversationId, String title, String providerCode, Long agentId,
+                          List<ChatMessage> messages) {
     }
 }

@@ -5,13 +5,12 @@ import com.smartportal.common.BusinessException;
 import com.smartportal.common.ErrorCode;
 import com.smartportal.module.model.dto.ChatReq;
 import com.smartportal.module.model.dto.ChatResp;
+import com.smartportal.module.model.entity.AgentDO;
 import com.smartportal.module.model.entity.ChatConversationDO;
 import com.smartportal.module.model.entity.ChatMessageDO;
 import com.smartportal.module.model.entity.ModelProviderDO;
-import com.smartportal.module.model.entity.UsageLogDO;
 import com.smartportal.module.model.mapper.ChatConversationMapper;
 import com.smartportal.module.model.mapper.ChatMessageMapper;
-import com.smartportal.module.model.mapper.UsageLogMapper;
 import com.smartportal.module.model.spi.ChatMessage;
 import com.smartportal.module.model.spi.ChatModelClientFactory;
 import com.smartportal.module.model.spi.ChatRequest;
@@ -30,88 +29,65 @@ import java.util.function.Consumer;
 @RequiredArgsConstructor
 public class ChatService {
 
+    private static final String SCENE_CHAT = "CHAT";
+    private static final String SCENE_AGENT = "AGENT";
     private static final int TITLE_LEN = 20;
-    private static final int ERROR_LEN = 480;
     /** 带入模型的最大历史消息条数，避免长对话超出上下文窗口 */
     private static final int MAX_HISTORY = 30;
 
     private final ModelProviderService providerService;
+    private final AgentService agentService;
+    private final QuotaService quotaService;
+    private final UsageLogger usageLogger;
     private final ChatModelClientFactory clientFactory;
     private final ChatConversationMapper conversationMapper;
     private final ChatMessageMapper messageMapper;
-    private final UsageLogMapper usageLogMapper;
+
+    /** 一次调用的结果：实际使用的供应商、模型返回内容、耗时、是否发生了故障降级 */
+    public record Outcome(ModelProviderDO provider, ChatResult result, long costMs, boolean switched) {
+    }
+
+    /** 本次请求使用的模型与设定 */
+    private record Target(ModelProviderDO provider, String systemPrompt, Double temperature, String scene) {
+    }
 
     /** 同步对话 */
-    @Transactional
     public ChatResp chat(Long userId, ChatReq req) {
-        ModelProviderDO provider = providerService.resolve(req.getProviderCode());
-        ChatConversationDO conv = getOrCreate(userId, req.getConversationId(), req.getContent(), provider.getCode());
-        List<ChatMessage> history = loadMessages(conv.getId());
+        Prepared p = prepare(userId, req);
+        List<ChatMessage> history = loadMessages(p.conv().getId());
         history.add(ChatMessage.user(req.getContent()));
 
-        long start = System.currentTimeMillis();
+        Outcome o = callWithFallback(userId, p.target(), history);
+        messageMapper.insert(message(p.conv().getId(), ChatMessage.USER, req.getContent(), null));
+        ChatMessage reply = ChatMessage.assistant(o.result().content());
+        messageMapper.insert(message(p.conv().getId(), ChatMessage.ASSISTANT, reply.content(), o.result().completionTokens()));
+        return resp(p.conv(), p.target(), o, reply, p.agentId());
+    }
+
+    /** 流式对话：每收到一段增量调用 onDelta，阻塞直到流结束并返回完整结果 */
+    public ChatResp chatStream(Long userId, ChatReq req, Consumer<String> onDelta, Runnable onReset) {
+        Prepared p = prepare(userId, req);
+        List<ChatMessage> history = loadMessages(p.conv().getId());
+        history.add(ChatMessage.user(req.getContent()));
+        ChatMessageDO userMsg = message(p.conv().getId(), ChatMessage.USER, req.getContent(), null);
+        messageMapper.insert(userMsg);
+
         try {
-            ChatResult result = call(provider, history, req.getTemperature());
-            messageMapper.insert(message(conv.getId(), ChatMessage.USER, req.getContent(), null));
-            ChatMessage reply = ChatMessage.assistant(result.content());
-            messageMapper.insert(message(conv.getId(), ChatMessage.ASSISTANT, reply.content(), result.completionTokens()));
-            logUsage(provider, userId, result, System.currentTimeMillis() - start, true, null);
-            return ChatResp.of(conv.getId(), conv.getTitle(), provider.getCode(), reply,
-                    result.promptTokens(), result.completionTokens());
-        } catch (BusinessException e) {
-            logUsage(provider, userId, null, System.currentTimeMillis() - start, false, e.getMessage());
-            throw e;
+            Outcome o = streamWithFallback(userId, p.target(), history, onDelta, onReset);
+            ChatMessage reply = ChatMessage.assistant(o.result().content());
+            messageMapper.insert(message(p.conv().getId(), ChatMessage.ASSISTANT, reply.content(), null));
+            return resp(p.conv(), p.target(), o, reply, p.agentId());
         } catch (RuntimeException e) {
-            logUsage(provider, userId, null, System.currentTimeMillis() - start, false, e.getMessage());
+            // 全部模型都失败：移除刚写入的用户消息，避免会话里留下一条没有回答的提问
+            messageMapper.deleteById(userMsg.getId());
             throw e;
         }
     }
 
-    /** 流式对话：每收到一段增量调用 onDelta，阻塞直到流结束并返回完整结果 */
-    public ChatResp chatStream(Long userId, ChatReq req, Consumer<String> onDelta) {
-        ModelProviderDO provider = providerService.resolve(req.getProviderCode());
-        ChatConversationDO conv = getOrCreate(userId, req.getConversationId(), req.getContent(), provider.getCode());
-        List<ChatMessage> history = loadMessages(conv.getId());
-        history.add(ChatMessage.user(req.getContent()));
-        messageMapper.insert(message(conv.getId(), ChatMessage.USER, req.getContent(), null));
-
-        StringBuilder full = new StringBuilder();
-        AtomicReference<Throwable> error = new AtomicReference<>();
-        long start = System.currentTimeMillis();
-        clientFactory.get(provider.getType()).chatStream(provider,
-                new ChatRequest(withSystem(provider, history), temperature(provider, req.getTemperature()), provider.getMaxTokens()),
-                new StreamListener() {
-                    @Override
-                    public void onDelta(String delta) {
-                        full.append(delta);
-                        onDelta.accept(delta);
-                    }
-
-                    @Override
-                    public void onComplete(ChatResult result) {
-                        if (full.isEmpty() && result.content() != null) {
-                            full.append(result.content());
-                        }
-                    }
-
-                    @Override
-                    public void onError(Throwable t) {
-                        error.set(t);
-                    }
-                });
-        long cost = System.currentTimeMillis() - start;
-        if (error.get() != null) {
-            BusinessException be = error.get() instanceof BusinessException b ? b
-                    : new BusinessException(ErrorCode.MODEL_CALL_FAILED, error.get().getMessage());
-            // 失败信息只记入调用日志，不写入会话上下文
-            logUsage(provider, userId, null, cost, false, be.getMessage());
-            throw be;
-        }
-
-        ChatMessage reply = ChatMessage.assistant(full.toString());
-        messageMapper.insert(message(conv.getId(), ChatMessage.ASSISTANT, reply.content(), null));
-        logUsage(provider, userId, null, cost, true, null);
-        return ChatResp.of(conv.getId(), conv.getTitle(), provider.getCode(), reply, null, null);
+    /** 模型对比、指令栏等场景使用：不带会话上下文，直接发给指定供应商；全部失败时抛出业务异常 */
+    public Outcome callWithFallback(Long userId, ModelProviderDO provider, String systemPrompt,
+                                    List<ChatMessage> messages, Double temperature, String scene) {
+        return callWithFallback(userId, new Target(provider, systemPrompt, temperature, scene), messages);
     }
 
     public List<ChatConversationDO> conversations(Long userId) {
@@ -122,7 +98,8 @@ public class ChatService {
 
     public ChatResp.History history(Long userId, Long conversationId) {
         ChatConversationDO conv = requireOwn(userId, conversationId);
-        return new ChatResp.History(conv.getId(), conv.getTitle(), conv.getProviderCode(), loadMessages(conv.getId()));
+        return new ChatResp.History(conv.getId(), conv.getTitle(), conv.getProviderCode(), conv.getAgentId(),
+                loadMessages(conv.getId()));
     }
 
     public void rename(Long userId, Long conversationId, String title) {
@@ -152,53 +129,176 @@ public class ChatService {
 
     // ---------- 内部 ----------
 
-    private ChatResult call(ModelProviderDO provider, List<ChatMessage> messages, Double temperature) {
-        return clientFactory.get(provider.getType()).chat(provider,
-                new ChatRequest(withSystem(provider, messages), temperature(provider, temperature), provider.getMaxTokens()));
+    private ChatResp resp(ChatConversationDO conv, Target t, Outcome o, ChatMessage reply, Long agentId) {
+        ChatResp r = ChatResp.of(conv.getId(), conv.getTitle(), t.provider().getCode(), reply,
+                o.result().promptTokens(), o.result().completionTokens());
+        r.setUsedProviderCode(o.provider().getCode());
+        r.setSwitched(o.switched());
+        r.setAgentId(agentId);
+        return r;
     }
 
-    /** 供应商配置了系统提示词则置于最前 */
-    private static List<ChatMessage> withSystem(ModelProviderDO p, List<ChatMessage> history) {
-        if (p.getSystemPrompt() == null || p.getSystemPrompt().isBlank()) {
+    /** 已有的会话及其所属智能体 */
+    private record Prepared(ChatConversationDO conv, Target target, Long agentId) {
+    }
+
+    /** 确定本次请求使用的会话、智能体、供应商、系统提示词与温度（智能体优先） */
+    private Prepared prepare(Long userId, ChatReq req) {
+        ChatConversationDO conv = req.getConversationId() == null ? null : requireOwn(userId, req.getConversationId());
+        // 请求未指定智能体时沿用会话原有的智能体，保证同一段对话的角色设定保持一致
+        Long agentId = req.getAgentId() != null ? req.getAgentId() : (conv == null ? null : conv.getAgentId());
+        Target t = target(agentId, req.getProviderCode(), req.getTemperature());
+        quotaService.assertAllowed(t.provider());
+        if (conv == null) {
+            conv = new ChatConversationDO();
+            conv.setUserId(userId);
+            conv.setTitle(req.getContent().length() > TITLE_LEN ? req.getContent().substring(0, TITLE_LEN) + "…" : req.getContent());
+            conv.setProviderCode(t.provider().getCode());
+            conv.setAgentId(agentId);
+            conversationMapper.insert(conv);
+        } else if (!java.util.Objects.equals(agentId, conv.getAgentId())) {
+            conv.setAgentId(agentId);
+            conversationMapper.updateById(conv);
+        }
+        return new Prepared(conv, t, agentId);
+    }
+
+    /** 解析智能体对应的供应商、系统提示词与温度 */
+    private Target target(Long agentId, String providerCode, Double temperature) {
+        if (agentId == null) {
+            ModelProviderDO p = providerService.resolve(providerCode);
+            return new Target(p, p.getSystemPrompt(), temperature, SCENE_CHAT);
+        }
+        AgentDO a = agentService.requireEnabled(agentId);
+        ModelProviderDO p = agentService.providerOf(a);
+        String prompt = p.getSystemPrompt() == null || p.getSystemPrompt().isBlank()
+                ? a.getSystemPrompt()
+                : a.getSystemPrompt() + "\n\n" + p.getSystemPrompt();
+        Double temp = temperature != null ? temperature : a.getTemperature();
+        return new Target(p, prompt, temp, SCENE_AGENT);
+    }
+
+    private Outcome callWithFallback(Long userId, Target t, List<ChatMessage> history) {
+        long start = System.currentTimeMillis();
+        try {
+            ChatResult result = call(t.provider(), t, history);
+            long cost = System.currentTimeMillis() - start;
+            usageLogger.log(userId, t.provider(), result.promptTokens(), result.completionTokens(), null,
+                    result.content(), cost, true, null, t.scene());
+            return new Outcome(t.provider(), result, cost, false);
+        } catch (BusinessException e) {
+            usageLogger.log(userId, t.provider(), null, null, null, "", System.currentTimeMillis() - start,
+                    false, e.getMessage(), t.scene());
+            ModelProviderDO fb = providerService.fallbackOf(t.provider());
+            if (fb == null) {
+                throw e;
+            }
+            return callBackup(userId, fb, t, history);
+        }
+    }
+
+    private Outcome callBackup(Long userId, ModelProviderDO fb, Target t, List<ChatMessage> history) {
+        long start = System.currentTimeMillis();
+        try {
+            ChatResult result = call(fb, t, history);
+            long cost = System.currentTimeMillis() - start;
+            usageLogger.log(userId, fb, result.promptTokens(), result.completionTokens(), null, result.content(),
+                    cost, true, null, t.scene());
+            return new Outcome(fb, result, cost, true);
+        } catch (BusinessException e) {
+            usageLogger.log(userId, fb, null, null, null, "", System.currentTimeMillis() - start, false,
+                    e.getMessage(), t.scene());
+            throw e;
+        }
+    }
+
+    private ChatResult call(ModelProviderDO p, Target t, List<ChatMessage> history) {
+        return clientFactory.get(p.getType()).chat(p,
+                new ChatRequest(withSystem(t.systemPrompt(), history), temperature(p, t.temperature()), p.getMaxTokens()));
+    }
+
+    private Outcome streamWithFallback(Long userId, Target t, List<ChatMessage> history,
+                                      Consumer<String> onDelta, Runnable onReset) {
+        long start = System.currentTimeMillis();
+        StreamOut out = streamOnce(t.provider(), t, history, onDelta);
+        if (out.error() == null) {
+            long cost = System.currentTimeMillis() - start;
+            ChatResult result = out.result();
+            usageLogger.log(userId, t.provider(), null, null, UsageLogger.join(history), result.content(),
+                    cost, true, null, t.scene());
+            return new Outcome(t.provider(), result, cost, false);
+        }
+        BusinessException first = toBusiness(out.error());
+        usageLogger.log(userId, t.provider(), null, null, null, "", System.currentTimeMillis() - start,
+                false, first.getMessage(), t.scene());
+        ModelProviderDO fb = providerService.fallbackOf(t.provider());
+        if (fb == null) {
+            throw first;
+        }
+        // 主模型可能已经输出了一部分内容，通知前端清空后再输出备用模型的结果
+        onReset.run();
+        long start2 = System.currentTimeMillis();
+        StreamOut out2 = streamOnce(fb, t, history, onDelta);
+        if (out2.error() != null) {
+            BusinessException second = toBusiness(out2.error());
+            usageLogger.log(userId, fb, null, null, null, "", System.currentTimeMillis() - start2, false,
+                    second.getMessage(), t.scene());
+            throw second;
+        }
+        long cost = System.currentTimeMillis() - start2;
+        usageLogger.log(userId, fb, null, null, UsageLogger.join(history), out2.result().content(),
+                cost, true, null, t.scene());
+        return new Outcome(fb, out2.result(), cost, true);
+    }
+
+    private record StreamOut(ChatResult result, Throwable error) {
+    }
+
+    private StreamOut streamOnce(ModelProviderDO provider, Target t, List<ChatMessage> history, Consumer<String> onDelta) {
+        StringBuilder full = new StringBuilder();
+        AtomicReference<Throwable> error = new AtomicReference<>();
+        clientFactory.get(provider.getType()).chatStream(provider,
+                new ChatRequest(withSystem(t.systemPrompt(), history), temperature(provider, t.temperature()), provider.getMaxTokens()),
+                new StreamListener() {
+                    @Override
+                    public void onDelta(String delta) {
+                        full.append(delta);
+                        onDelta.accept(delta);
+                    }
+
+                    @Override
+                    public void onComplete(ChatResult result) {
+                        if (full.isEmpty() && result.content() != null) {
+                            full.append(result.content());
+                        }
+                    }
+
+                    @Override
+                    public void onError(Throwable t) {
+                        error.set(t);
+                    }
+                });
+        return error.get() == null ? new StreamOut(new ChatResult(full.toString(), null, null, "stop"), null)
+                : new StreamOut(null, error.get());
+    }
+
+    private static BusinessException toBusiness(Throwable t) {
+        return t instanceof BusinessException b ? b : new BusinessException(ErrorCode.MODEL_CALL_FAILED, t.getMessage());
+    }
+
+    /** 系统提示词置于最前 */
+    private static List<ChatMessage> withSystem(String systemPrompt, List<ChatMessage> history) {
+        if (systemPrompt == null || systemPrompt.isBlank()) {
             return history;
         }
         List<ChatMessage> out = new ArrayList<>(history.size() + 1);
-        out.add(ChatMessage.system(p.getSystemPrompt()));
+        out.add(ChatMessage.system(systemPrompt));
         out.addAll(history);
         return out;
     }
 
     private static Double temperature(ModelProviderDO p, Double override) {
         return override != null ? override : p.getTemperature();
-    }
-
-    private void logUsage(ModelProviderDO p, Long userId, ChatResult result, long costMs, boolean ok, String error) {
-        UsageLogDO l = new UsageLogDO();
-        l.setUserId(userId);
-        l.setProviderCode(p.getCode());
-        l.setModelName(p.getModelName());
-        if (result != null) {
-            l.setPromptTokens(result.promptTokens());
-            l.setCompletionTokens(result.completionTokens());
-        }
-        l.setCostMs((int) Math.min(costMs, Integer.MAX_VALUE));
-        l.setSuccess(ok ? 1 : 0);
-        if (error != null) {
-            l.setErrorMsg(error.length() > ERROR_LEN ? error.substring(0, ERROR_LEN) : error);
-        }
-        usageLogMapper.insert(l);
-    }
-
-    private ChatConversationDO getOrCreate(Long userId, Long conversationId, String content, String providerCode) {
-        if (conversationId != null) {
-            return requireOwn(userId, conversationId);
-        }
-        ChatConversationDO conv = new ChatConversationDO();
-        conv.setUserId(userId);
-        conv.setTitle(content.length() > TITLE_LEN ? content.substring(0, TITLE_LEN) + "…" : content);
-        conv.setProviderCode(providerCode);
-        conversationMapper.insert(conv);
-        return conv;
     }
 
     private ChatConversationDO requireOwn(Long userId, Long conversationId) {

@@ -16,4 +16,7 @@ public class ChatConversationDO extends BaseEntity {
 
     /** 使用的供应商 code */
     private String providerCode;
+
+    /** 所属智能体，为空表示普通对话 */
+    private Long agentId;
 }

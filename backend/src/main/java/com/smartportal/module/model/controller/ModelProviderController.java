@@ -4,8 +4,10 @@ import com.smartportal.common.R;
 import com.smartportal.module.model.dto.ProviderSaveReq;
 import com.smartportal.module.model.entity.ModelProviderDO;
 import com.smartportal.module.model.service.ModelProviderService;
+import com.smartportal.module.model.service.QuotaService;
 import com.smartportal.module.model.service.UsageStatService;
 import com.smartportal.security.RequireAdmin;
+import com.smartportal.security.UserContextHolder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -30,6 +32,7 @@ public class ModelProviderController {
 
     private final ModelProviderService providerService;
     private final UsageStatService usageStatService;
+    private final QuotaService quotaService;
 
     @Operation(summary = "供应商列表（密钥脱敏）")
     @GetMapping("/providers")
@@ -62,7 +65,13 @@ public class ModelProviderController {
     @PostMapping("/providers/{id}/test")
     @RequireAdmin
     public R<Map<String, Object>> test(@PathVariable Long id) {
-        return R.ok(providerService.test(id));
+        return R.ok(providerService.test(UserContextHolder.getUserId(), id));
+    }
+
+    @Operation(summary = "费用与配额提醒：今日用量达到上限 80% 的供应商")
+    @GetMapping("/quota/alerts")
+    public R<List<QuotaService.Alert>> alerts() {
+        return R.ok(quotaService.alerts());
     }
 
     @Operation(summary = "拉取供应商可用模型列表")

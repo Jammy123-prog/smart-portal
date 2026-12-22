@@ -5,6 +5,8 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+import java.math.BigDecimal;
+
 @Data
 public class ProviderSaveReq {
 
@@ -48,4 +50,19 @@ public class ProviderSaveReq {
     private Integer sort;
 
     private String remark;
+
+    /** 主模型调用失败时切换到的备用供应商 */
+    private Long fallbackId;
+
+    /** 输入单价：元 / 千 token */
+    private BigDecimal inputPrice;
+
+    /** 输出单价：元 / 千 token */
+    private BigDecimal outputPrice;
+
+    /** 每日费用上限（元），为空或 0 表示不限制 */
+    private BigDecimal dailyLimit;
+
+    /** 超过每日上限后的处理：WARN 仅提醒 / BLOCK 停止调用 */
+    private String limitAction;
 }

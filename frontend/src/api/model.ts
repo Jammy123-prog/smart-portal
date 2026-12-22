@@ -1,5 +1,15 @@
 import { del, get, post, put } from './request'
-import type { ChatMessage, Conversation, ManagedUser, ModelProvider, UsageStats } from '@/types'
+import type {
+  Agent,
+  ChatMessage,
+  CommandResult,
+  CompareRound,
+  Conversation,
+  ManagedUser,
+  ModelProvider,
+  QuotaAlert,
+  UsageStats,
+} from '@/types'
 
 export const providersApi = () => get<ModelProvider[]>('/api/model/providers')
 export const providerTypesApi = () => get<{ type: string; impl: string }[]>('/api/model/providers/types')
@@ -13,6 +23,22 @@ export const fetchModelsApi = (data: { type: string; baseUrl: string; apiKey?: s
   post<string[]>('/api/model/providers/models', data)
 export const usageStatsApi = (days = 7) => get<UsageStats>('/api/model/stats', { days })
 
+// 费用与配额
+export const quotaAlertsApi = () => get<QuotaAlert[]>('/api/model/quota/alerts')
+
+// 智能体
+export const agentsApi = () => get<Agent[]>('/api/model/agents')
+export const allAgentsApi = () => get<Agent[]>('/api/model/agents/all')
+export const saveAgentApi = (data: Partial<Agent>) => post<Agent>('/api/model/agents', data)
+export const deleteAgentApi = (id: number) => del<void>(`/api/model/agents/${id}`)
+
+// 模型对比
+export const compareApi = (data: { providerCodes: string[]; content: string; temperature?: number }) =>
+  post<CompareRound>('/api/model/chat/compare', data, 180000)
+
+// 自然语言指令
+export const commandApi = (text: string) => post<CommandResult>('/api/model/command', { text }, 40000)
+
 export const usersApi = () => get<ManagedUser[]>('/api/users')
 export const createUserApi = (data: { username: string; password: string; nickname?: string; role?: string }) =>
   post<ManagedUser>('/api/users', data)
@@ -20,10 +46,11 @@ export const updateUserApi = (data: { id: number; nickname?: string; role?: stri
   put<void>('/api/users', data)
 export const resetPasswordApi = (id: number, newPassword: string) =>
   put<void>('/api/users/password', { id, newPassword })
+export const deleteUserApi = (id: number) => del<void>(`/api/users/${id}`)
 
 export const conversationsApi = () => get<Conversation[]>('/api/model/conversations')
 export const historyApi = (id: number) =>
-  get<{ conversationId: number; title: string; providerCode: string; messages: ChatMessage[] }>(
+  get<{ conversationId: number; title: string; providerCode: string; agentId?: number | null; messages: ChatMessage[] }>(
     `/api/model/conversations/${id}`,
   )
 export const deleteConversationApi = (id: number) => del<void>(`/api/model/conversations/${id}`)
@@ -32,13 +59,14 @@ export const renameConversationApi = (id: number, title: string) =>
   put<void>(`/api/model/conversations/${id}`, { title })
 
 export interface StreamFrame {
-  type: 'delta' | 'end' | 'error'
+  /** reset：主模型失败并切换到备用模型，前端需清空已输出内容 */
+  type: 'delta' | 'reset' | 'end' | 'error'
   data: unknown
 }
 
 /** POST + 流式读取 SSE（EventSource 不支持自定义 Header，故用 fetch） */
 export async function chatStreamApi(
-  body: { providerCode?: string; conversationId?: number; content: string; temperature?: number },
+  body: { providerCode?: string; conversationId?: number; content: string; temperature?: number; agentId?: number },
   onFrame: (f: StreamFrame) => void,
   signal?: AbortSignal,
 ) {

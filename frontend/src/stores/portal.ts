@@ -13,9 +13,10 @@ import {
   visitApi,
   checkHealthApi,
 } from '@/api/portal'
-import type { AppHealth, Category, PortalApp } from '@/types'
+import type { Agent, AppHealth, Category, PortalApp } from '@/types'
+import { agentsApi } from '@/api/model'
 
-/** 门户数据：应用、分类、收藏、最近使用、可用性、个人排序 */
+/** 门户数据：应用、分类、收藏、最近使用、可用性、个人排序、智能体 */
 export const usePortalStore = defineStore('portal', () => {
   const apps = ref<PortalApp[]>([])
   const categories = ref<Category[]>([])
@@ -26,6 +27,8 @@ export const usePortalStore = defineStore('portal', () => {
   const health = ref<Record<string, AppHealth>>({})
   /** 当前用户手动调整过的顺序：appId -> 序号 */
   const order = ref<Record<string, number>>({})
+  /** 启用中的智能体 */
+  const agents = ref<Agent[]>([])
 
   const appMap = computed(() => new Map(apps.value.map((a) => [a.id, a])))
   const favorites = computed(() =>
@@ -53,13 +56,14 @@ export const usePortalStore = defineStore('portal', () => {
     apps.value.some((a) => a.categoryId === categoryId && order.value[a.id] !== undefined)
 
   async function load() {
-    const [a, c, f, r, h, o] = await Promise.all([
+    const [a, c, f, r, h, o, g] = await Promise.all([
       enabledAppsApi(),
       categoriesApi(),
       favoriteIdsApi(),
       recentApi(8),
       appHealthApi().catch(() => ({})),
       myOrderApi().catch(() => ({})),
+      agentsApi().catch(() => []),
     ])
     apps.value = a
     categories.value = c
@@ -67,6 +71,7 @@ export const usePortalStore = defineStore('portal', () => {
     recent.value = r
     health.value = h
     order.value = o
+    agents.value = g
     loaded.value = true
   }
 
@@ -119,6 +124,7 @@ export const usePortalStore = defineStore('portal', () => {
     recent.value = []
     health.value = {}
     order.value = {}
+    agents.value = []
     loaded.value = false
   }
 
@@ -136,6 +142,7 @@ export const usePortalStore = defineStore('portal', () => {
     groups,
     favorites,
     isCustomized,
+    agents,
     load,
     refreshRecent,
     reset,

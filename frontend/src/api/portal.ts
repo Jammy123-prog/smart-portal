@@ -1,5 +1,5 @@
 import { del, get, http, post, put } from './request'
-import type { AppGroup, AppHealth, AuthResp, Category, PortalApp, TopApp, UserInfo } from '@/types'
+import type { AppGroup, AppHealth, AuthResp, Category, PortalApp, Todo, TopApp, UserInfo, Widget } from '@/types'
 
 export const loginApi = (data: { username: string; password: string }) => post<AuthResp>('/api/auth/login', data)
 export const meApi = () => get<UserInfo>('/api/auth/me')
@@ -38,6 +38,19 @@ export const myOrderApi = () => get<Record<string, number>>('/api/portal/apps/or
 export const saveOrderApi = (appIds: number[]) => post<void>('/api/portal/apps/order', appIds)
 export const resetOrderApi = (categoryId: number) =>
   del<void>(`/api/portal/apps/order?categoryId=${categoryId}`)
+
+// 工作台小组件与待办
+export const widgetsApi = () => get<Widget[]>('/api/portal/widgets')
+export const saveWidgetsApi = (data: { type: string; config?: Record<string, unknown> }[]) =>
+  put<Widget[]>('/api/portal/widgets', data)
+export const updateWidgetConfigApi = (id: number, config: Record<string, unknown>) =>
+  put<Widget>(`/api/portal/widgets/${id}/config`, config)
+export const todosApi = () => get<Todo[]>('/api/portal/todos')
+export const addTodoApi = (content: string) => post<Todo>('/api/portal/todos', { content })
+export const updateTodoApi = (id: number, data: { content?: string; done?: number }) =>
+  put<Todo>(`/api/portal/todos/${id}`, data)
+export const deleteTodoApi = (id: number) => del<void>(`/api/portal/todos/${id}`)
+export const clearDoneTodosApi = () => del<{ cleared: number }>('/api/portal/todos/done')
 export async function uploadApi(file: File): Promise<string> {
   const fd = new FormData()
   fd.append('file', file)

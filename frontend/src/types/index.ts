@@ -77,18 +77,88 @@ export interface ModelProvider {
   isDefault: number
   sort: number
   remark: string
+  /** 主模型调用失败时切换到的备用供应商 */
+  fallbackId: number | null
+  /** 单价：元 / 千 token */
+  inputPrice: number
+  outputPrice: number
+  /** 每日费用上限（元），为空表示不限制 */
+  dailyLimit: number | null
+  /** 超过每日上限后的处理：WARN 仅提醒 / BLOCK 停止调用 */
+  limitAction: 'WARN' | 'BLOCK' | string
+  /** 今日已产生费用（元） */
+  todayCost: number
+  /** 今日是否已被上限阻止调用 */
+  blocked: boolean
+}
+
+/** 智能体：预设了角色设定与模型的对话入口 */
+export interface Agent {
+  id: number
+  name: string
+  icon: string | null
+  iconBg: string | null
+  description: string | null
+  systemPrompt: string
+  providerCode: string | null
+  temperature: number | null
+  sort: number
+  status: number
+}
+
+/** 费用与配额提醒 */
+export interface QuotaAlert {
+  code: string
+  name: string
+  todayCost: number
+  dailyLimit: number
+  percent: number
+  blocked: boolean
+}
+
+/** 模型对比中的单个模型结果 */
+export interface CompareItem {
+  providerCode: string
+  providerName: string
+  modelName: string | null
+  ok: boolean
+  content: string | null
+  promptTokens: number | null
+  completionTokens: number | null
+  cost: number | null
+  costMs: number
+  switched: boolean
+  error: string | null
+}
+
+export interface CompareRound {
+  question: string
+  results: CompareItem[]
+}
+
+/** 自然语言指令的解析结果 */
+export interface CommandResult {
+  message: string
+  action: { kind: 'open_app' | 'go' | 'search' | 'chat' | 'none'; appId?: number | null; route?: string | null; keyword?: string | null; prompt?: string | null }
+}
+
+/** 工作台小组件 */
+export interface Widget {
+  id: number
+  type: 'todo' | 'note' | 'usage' | string
+  sort: number
+  config: { content?: string }
+}
+
+export interface Todo {
+  id: number
+  content: string
+  done: number
 }
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant'
   content: string
-}
-
-export interface Conversation {
-  id: number
-  title: string
-  providerCode: string
-  updateTime: string
 }
 
 export interface ManagedUser {
@@ -102,8 +172,16 @@ export interface ManagedUser {
 }
 
 export interface UsageStats {
-  overview: { calls: number; success: number; successRate: number; tokens: number; avgCostMs: number }
-  byDay: { date: string; calls: number; success: number; tokens: number }[]
-  byProvider: { code: string; calls: number; success: number; tokens: number; avgCostMs: number }[]
+  overview: { calls: number; success: number; successRate: number; tokens: number; avgCostMs: number; cost: number }
+  byDay: { date: string; calls: number; success: number; tokens: number; cost: number }[]
+  byProvider: { code: string; calls: number; success: number; tokens: number; avgCostMs: number; cost: number }[]
   totalCalls: number
+}
+
+export interface Conversation {
+  id: number
+  title: string
+  providerCode: string
+  agentId?: number | null
+  updateTime: string
 }

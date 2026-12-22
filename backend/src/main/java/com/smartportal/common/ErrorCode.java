@@ -28,6 +28,9 @@ public enum ErrorCode {
     PROVIDER_NOT_FOUND(3002, "模型供应商不存在或已禁用"),
     PROVIDER_TYPE_UNSUPPORTED(3003, "不支持的供应商类型"),
     MODEL_CALL_FAILED(3004, "模型调用失败"),
+    QUOTA_EXCEEDED(3005, "今日费用已达上限"),
+    AGENT_NOT_FOUND(3006, "智能体不存在或已停用"),
+    AGENT_MODEL_UNAVAILABLE(3007, "智能体使用的模型不可用"),
     UPLOAD_TOO_LARGE(4001, "文件大小超出限制"),
     UPLOAD_TYPE_INVALID(4002, "仅支持 PNG/JPG/SVG/WebP 图片");
 

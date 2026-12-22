@@ -15,8 +15,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 框架冒烟测试：上下文可启动、鉴权/权限、应用与收藏 */
-@SpringBootTest
+/**
+ * 框架冒烟测试：上下文可启动、鉴权/权限、应用与收藏。
+ * 使用独立的内存数据库，不读写开发库 backend/data。
+ */
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:portal-test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
 class PortalApplicationTests {
 
@@ -134,6 +137,32 @@ class PortalApplicationTests {
                 .andExpect(jsonPath("$.code").value(1004));
         // 其他用户名不受影响
         login();
+    }
+
+    @Test
+    void userCanBeDeletedButNotSelfAndNameCanBeReused() throws Exception {
+        String admin = login();
+        String username = "delme_" + System.currentTimeMillis();
+        Long id = ((Number) com.jayway.jsonpath.JsonPath.read(mvc.perform(post("/api/users").header("Authorization", bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"%s\",\"password\":\"pass123\"}".formatted(username)))
+                .andReturn().getResponse().getContentAsString(), "$.data.id")).longValue();
+
+        // 不能删除当前登录账号
+        Long adminId = ((Number) com.jayway.jsonpath.JsonPath.read(mvc.perform(get("/api/auth/me")
+                .header("Authorization", bearer(admin))).andReturn().getResponse().getContentAsString(), "$.data.id")).longValue();
+        mvc.perform(delete("/api/users/" + adminId).header("Authorization", bearer(admin)))
+                .andExpect(jsonPath("$.code").value(400));
+
+        mvc.perform(delete("/api/users/" + id).header("Authorization", bearer(admin))).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"%s\",\"password\":\"pass123\"}".formatted(username)))
+                .andExpect(jsonPath("$.code").value(1001));
+        // 删除后同名账号可以重建
+        mvc.perform(post("/api/users").header("Authorization", bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"%s\",\"password\":\"pass123\"}".formatted(username)))
+                .andExpect(jsonPath("$.code").value(0));
     }
 
     @Test

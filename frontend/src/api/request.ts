@@ -35,8 +35,8 @@ export async function get<T>(url: string, params?: Record<string, unknown>): Pro
   return r.data.data
 }
 
-export async function post<T>(url: string, data?: unknown): Promise<T> {
-  const r = await http.post<R<T>>(url, data)
+export async function post<T>(url: string, data?: unknown, timeout?: number): Promise<T> {
+  const r = await http.post<R<T>>(url, data, timeout ? { timeout } : undefined)
   return r.data.data
 }
 

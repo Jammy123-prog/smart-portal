@@ -2,7 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
-import { createUserApi, resetPasswordApi, updateUserApi, usersApi } from '@/api/model'
+import { createUserApi, deleteUserApi, resetPasswordApi, updateUserApi, usersApi } from '@/api/model'
 import { useAuthStore } from '@/stores/auth'
 import dayjs from 'dayjs'
 import type { ManagedUser } from '@/types'
@@ -62,6 +62,13 @@ async function toggleStatus(u: ManagedUser) {
   load()
 }
 
+async function remove(u: ManagedUser) {
+  await ElMessageBox.confirm(`删除用户「${u.nickname || u.username}」？该账号将无法再登录。`, '提示', { type: 'warning' })
+  await deleteUserApi(u.id)
+  ElMessage.success('已删除')
+  load()
+}
+
 const fmt = (t: string) => (t ? dayjs(t).format('YYYY-MM-DD HH:mm') : '-')
 const isSelf = (u: ManagedUser) => u.id === auth.user?.id
 
@@ -109,11 +116,12 @@ onMounted(load)
         <el-table-column label="创建时间" width="170">
           <template #default="{ row }"><span class="sp-mono">{{ fmt(row.createTime) }}</span></template>
         </el-table-column>
-        <el-table-column label="操作" width="220">
+        <el-table-column label="操作" width="280">
           <template #default="{ row }">
             <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-button link type="primary" @click="resetPwd(row)">重置密码</el-button>
-            <span v-if="isSelf(row)" class="me">当前账号</span>
+            <el-button v-if="!isSelf(row)" link type="danger" @click="remove(row)">删除</el-button>
+            <span v-else class="me">当前账号</span>
           </template>
         </el-table-column>
       </el-table>
