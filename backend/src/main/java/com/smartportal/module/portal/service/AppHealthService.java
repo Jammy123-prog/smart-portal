@@ -98,7 +98,8 @@ public class AppHealthService {
             URI uri = URI.create(app.getUrl() == null ? "" : app.getUrl().trim());
             String scheme = uri.getScheme();
             if (uri.getHost() == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
-                s = status(app.getId(), UNKNOWN, null, start, "地址无效或非 http(s) 链接");
+                s = status(app.getId(), UNKNOWN, null, start,
+                        "INTERNAL".equals(app.getOpenMode()) ? "门户内部页面，无需探测" : "地址无效或非 http(s) 链接");
             } else {
                 int code = send(request(uri, false));
                 // 部分站点对 HEAD 返回 404/405 等，退回 GET 以真实结果为准

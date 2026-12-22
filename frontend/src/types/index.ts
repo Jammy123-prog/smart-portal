@@ -35,7 +35,7 @@ export interface PortalApp {
   icon: string | null
   iconBg: string | null
   description: string
-  openMode: 'BLANK' | 'IFRAME'
+  openMode: 'BLANK' | 'IFRAME' | 'INTERNAL'
   sort: number
   status: number
 }
@@ -184,4 +184,41 @@ export interface Conversation {
   providerCode: string
   agentId?: number | null
   updateTime: string
+}
+
+// ---------- 周报助手 ----------
+
+/** 某一天的一条工作记录 */
+export interface WorkLog {
+  id: number
+  workDate: string
+  content: string
+  createTime: string
+}
+
+/** 已生成的周报 */
+export interface ReportItem {
+  id: number
+  title: string
+  startDate: string
+  endDate: string
+  providerCode: string | null
+  providerName: string | null
+  templateName: string | null
+  requirements: string | null
+  logCount: number
+  /** Markdown 正文 */
+  content: string
+  createTime: string
+  updateTime: string
+}
+
+/** 我的 Word 周报模板 */
+export interface ReportTemplateInfo {
+  id: number
+  fileName: string
+  size: number
+  /** 模板的文字大纲 */
+  outline: string[]
+  uploadTime: string
 }

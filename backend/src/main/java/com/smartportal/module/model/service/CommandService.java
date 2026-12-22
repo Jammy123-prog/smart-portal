@@ -44,6 +44,7 @@ public class CommandService {
             "workbench", new String[]{"工作台", "首页"},
             "dashboard", new String[]{"看板", "数据", "统计页"},
             "chat", new String[]{"ai助手", "ai 助手", "助手", "聊天", "对话页", "对话"},
+            "report", new String[]{"周报助手", "周报"},
             "apps", new String[]{"应用管理"},
             "models", new String[]{"模型管理", "模型设置"},
             "users", new String[]{"用户管理"});
@@ -190,7 +191,7 @@ public class CommandService {
                 可用工具：
                 search_apps    参数 keyword          搜索应用
                 open_app       参数 appId           打开应用，appId 必须取自下方应用列表
-                open_page      参数 page            打开页面，page 只能是：workbench、dashboard、chat、apps、models、users 之一
+                open_page      参数 page            打开页面，page 只能是：workbench、dashboard、chat、report、apps、models、users 之一
                 create_todo    参数 content         新建一条待办
                 usage_stats    参数 days             查询模型调用统计
                 reply          参数 text             其他情况：简短回复用户，或说明无法完成的原因

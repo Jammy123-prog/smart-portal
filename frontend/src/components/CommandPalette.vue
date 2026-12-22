@@ -12,6 +12,7 @@ import {
   Setting,
   Sunny,
   SwitchButton,
+  Tickets,
   TrendCharts,
   User,
 } from '@element-plus/icons-vue'
@@ -21,6 +22,7 @@ import { usePortalStore } from '@/stores/portal'
 import { useTabsStore } from '@/stores/tabs'
 import { useUiStore } from '@/stores/ui'
 import type { Agent, CommandResult, PortalApp } from '@/types'
+import { isInternal, openInternal } from '@/utils/app'
 
 interface Item {
   key: string
@@ -46,7 +48,8 @@ const aiAnswer = ref('')
 function openApp(app: PortalApp) {
   ui.togglePalette(false)
   portal.recordVisit(app.id)
-  if (app.openMode === 'IFRAME') {
+  if (isInternal(app)) openInternal(router, app)
+  else if (app.openMode === 'IFRAME') {
     if (!tabs.embeds.includes(app.id)) tabs.embeds.push(app.id)
     router.push({ name: 'embed', query: { app: app.id } })
   } else {
@@ -69,6 +72,7 @@ const actions = computed<Item[]>(() => {
   const list: Item[] = [
     { key: 'nav-chat', label: '打开 AI 助手', hint: '页面', icon: ChatDotRound, run: () => go('chat') },
     { key: 'nav-dashboard', label: '打开数据看板', hint: '页面', icon: TrendCharts, run: () => go('dashboard') },
+    { key: 'nav-report', label: '打开周报助手', hint: '页面', icon: Tickets, run: () => go('report') },
     { key: 'theme', label: auth.theme === 'dark' ? '切换到浅色主题' : '切换到深色主题', hint: '操作', icon: auth.theme === 'dark' ? Sunny : Moon, run: () => { auth.toggleTheme(); ui.togglePalette(false) } },
     { key: 'new-chat', label: '新对话', hint: '操作', icon: Promotion, run: () => { tabs.add({ key: 'chat', path: '/chat', title: 'AI 助手' }); window.dispatchEvent(new CustomEvent('sp-new-chat')); go('chat') } },
   ]
@@ -88,7 +92,7 @@ const localItems = computed<Item[]>(() => {
   const apps = portal.apps
     .filter((a) => !kw || a.name.toLowerCase().includes(kw) || (a.description ?? '').toLowerCase().includes(kw) || a.url.toLowerCase().includes(kw))
     .slice(0, 8)
-    .map<Item>((a) => ({ key: `app-${a.id}`, label: a.name, hint: a.openMode === 'IFRAME' ? '站内打开' : '新窗口', icon: Promotion, run: () => openApp(a) }))
+    .map<Item>((a) => ({ key: `app-${a.id}`, label: a.name, hint: a.openMode === 'IFRAME' ? '站内打开' : isInternal(a) ? '门户页面' : '新窗口', icon: Promotion, run: () => openApp(a) }))
   const agents = portal.agents
     .filter((a) => !kw || a.name.toLowerCase().includes(kw) || (a.description ?? '').toLowerCase().includes(kw))
     .slice(0, 5)

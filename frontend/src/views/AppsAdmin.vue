@@ -155,7 +155,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="打开方式" width="110">
           <template #default="{ row }">
-            <el-tag size="small" type="info">{{ row.openMode === 'IFRAME' ? '站内嵌入' : '新窗口' }}</el-tag>
+            <el-tag size="small" :type="row.openMode === 'INTERNAL' ? 'success' : 'info'">{{ row.openMode === 'IFRAME' ? '站内嵌入' : row.openMode === 'INTERNAL' ? '门户页面' : '新窗口' }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="可用性" width="150">
@@ -209,6 +209,7 @@ onMounted(load)
           <el-radio-group v-model="appForm.openMode">
             <el-radio value="BLANK">新窗口打开</el-radio>
             <el-radio value="IFRAME">站内嵌入（对方允许 iframe 时可用）</el-radio>
+            <el-radio value="INTERNAL">门户页面（地址填门户内的路径，如 /report）</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="描述"><el-input v-model="appForm.description" maxlength="200" /></el-form-item>

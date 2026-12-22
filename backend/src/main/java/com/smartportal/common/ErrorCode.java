@@ -31,6 +31,9 @@ public enum ErrorCode {
     QUOTA_EXCEEDED(3005, "今日费用已达上限"),
     AGENT_NOT_FOUND(3006, "智能体不存在或已停用"),
     AGENT_MODEL_UNAVAILABLE(3007, "智能体使用的模型不可用"),
+    REPORT_NOT_FOUND(3008, "周报不存在"),
+    REPORT_NO_LOGS(3009, "所选时间段内没有工作记录，请先记录工作内容"),
+    REPORT_FILE_INVALID(4003, "请上传有效的 Word 文档（.docx）"),
     UPLOAD_TOO_LARGE(4001, "文件大小超出限制"),
     UPLOAD_TYPE_INVALID(4002, "仅支持 PNG/JPG/SVG/WebP 图片");
 

@@ -191,7 +191,7 @@ onUnmounted(() => {
 
     <main class="main">
       <router-view v-slot="{ Component }">
-        <keep-alive :include="['ChatView', 'EmbedHost']">
+        <keep-alive :include="['ChatView', 'EmbedHost', 'ReportView']">
           <component :is="Component" />
         </keep-alive>
       </router-view>

@@ -31,8 +31,8 @@ public class AppSaveReq {
     @Size(max = 200, message = "描述最长 200 字")
     private String description;
 
-    /** BLANK | IFRAME */
-    @Pattern(regexp = "^$|BLANK|IFRAME", message = "打开方式仅支持 BLANK / IFRAME")
+    /** BLANK=新窗口 | IFRAME=站内嵌入 | INTERNAL=门户内的页面（url 为站内路径） */
+    @Pattern(regexp = "^$|BLANK|IFRAME|INTERNAL", message = "打开方式仅支持 BLANK / IFRAME / INTERNAL")
     private String openMode;
 
     private Integer sort;

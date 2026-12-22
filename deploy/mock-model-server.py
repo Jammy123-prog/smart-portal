@@ -11,6 +11,34 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 CONTENT = re.compile(r'"content":"([^"]*)"')
 MODEL = re.compile(r'"model":"([^"]*)"')
 
+# 周报生成请求（系统提示词含“职场写作助手”）返回的示例周报
+SAMPLE_REPORT = """# 工作周报（12月15日—12月21日）
+
+## 本周工作
+
+- **完成**登录模块开发，接口自测通过
+- 梳理了周报助手需求，确定了记录方式与生成流程
+- 修复了两个线上反馈的问题
+
+| 事项 | 进度 | 说明 |
+| --- | --- | --- |
+| 登录模块 | 100% | 已提交测试 |
+| 周报助手 | 60% | 接口开发完成 |
+
+## 问题与风险
+
+- 第三方接口响应较慢，需要跟进
+
+## 下周计划
+
+1. 完成周报助手联调
+2. 补充单元测试
+
+## 需协调事项
+
+- 无
+"""
+
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
@@ -19,6 +47,10 @@ class Handler(BaseHTTPRequestHandler):
         model = m.group(1) if m else ""
         if model == "boom":
             return self.reply(500, "application/json", '{"error":{"message":"model exploded"}}')
+        if "职场写作助手" in body:
+            resp = {"choices": [{"message": {"role": "assistant", "content": SAMPLE_REPORT}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 300, "completion_tokens": 400}}
+            return self.reply(200, "application/json", json.dumps(resp, ensure_ascii=False))
         user = ""
         for c in CONTENT.finditer(body):
             user = c.group(1)

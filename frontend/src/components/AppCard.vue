@@ -3,12 +3,14 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import type { PortalApp } from '@/types'
 import IconTile from './IconTile.vue'
+import { isInternal, openInternal } from '@/utils/app'
 
 const props = defineProps<{ app: PortalApp }>()
 const router = useRouter()
 
 function open() {
-  if (props.app.openMode === 'IFRAME') {
+  if (isInternal(props.app)) openInternal(router, props.app)
+  else if (props.app.openMode === 'IFRAME') {
     router.push({ name: 'embed', params: { id: props.app.id } })
   } else {
     window.open(props.app.url, '_blank', 'noopener')

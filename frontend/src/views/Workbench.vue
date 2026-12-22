@@ -10,6 +10,7 @@ import { usePortalStore } from '@/stores/portal'
 import { useTabsStore } from '@/stores/tabs'
 import { useRouter } from 'vue-router'
 import type { Agent, PortalApp } from '@/types'
+import { isInternal, openInternal } from '@/utils/app'
 
 defineOptions({ name: 'WorkbenchView' })
 
@@ -72,7 +73,8 @@ function toggle(id: number) {
 
 async function open(app: PortalApp) {
   await portal.recordVisit(app.id)
-  if (app.openMode === 'IFRAME') embed(app)
+  if (isInternal(app)) openInternal(router, app)
+  else if (app.openMode === 'IFRAME') embed(app)
   else window.open(app.url, '_blank', 'noopener')
 }
 
@@ -227,8 +229,8 @@ onActivated(() => (portal.loaded ? portal.refreshRecent().catch(() => undefined)
             <span class="r-cat">{{ catName(app.categoryId) }}</span>
             <span class="r-acts">
               <el-button link :icon="StarFilled" @click.stop="toggleFavorite(app)" />
-              <el-button link :icon="TopRight" title="新窗口" @click.stop="open({ ...app, openMode: 'BLANK' })" />
-              <el-button link :icon="Monitor" title="站内打开" @click.stop="embed(app)" />
+              <el-button v-if="!isInternal(app)" link :icon="TopRight" title="新窗口" @click.stop="open({ ...app, openMode: 'BLANK' })" />
+              <el-button v-if="app.openMode === 'BLANK'" link :icon="Monitor" title="站内打开" @click.stop="embed(app)" />
             </span>
           </div>
         </template>
@@ -283,7 +285,7 @@ onActivated(() => (portal.loaded ? portal.refreshRecent().catch(() => undefined)
               <el-tooltip v-if="app.openMode === 'IFRAME'" content="新窗口打开">
                 <el-button circle size="small" :icon="TopRight" @click.stop="open({ ...app, openMode: 'BLANK' })" />
               </el-tooltip>
-              <el-tooltip v-else content="站内打开">
+              <el-tooltip v-else-if="app.openMode === 'BLANK'" content="站内打开">
                 <el-button circle size="small" :icon="Monitor" @click.stop="embed(app)" />
               </el-tooltip>
             </div>
@@ -298,7 +300,7 @@ onActivated(() => (portal.loaded ? portal.refreshRecent().catch(() => undefined)
             <span class="r-cat">{{ catName(app.categoryId) }}</span>
             <span class="r-acts">
               <el-button link :icon="portal.favoriteIds.includes(app.id) ? StarFilled : Star" @click.stop="toggleFavorite(app)" />
-              <el-button v-if="app.openMode !== 'IFRAME'" link :icon="Monitor" title="站内打开" @click.stop="embed(app)" />
+              <el-button v-if="app.openMode === 'BLANK'" link :icon="Monitor" title="站内打开" @click.stop="embed(app)" />
             </span>
           </div>
         </template>

@@ -25,6 +25,11 @@ public class MockModelServer implements AutoCloseable {
 
     private final HttpServer server;
     public final String baseUrl;
+    /** 最近一次请求的报文，供测试断言“发给模型的内容” */
+    public volatile String lastBody;
+
+    /** 模拟生成的周报：带代码块包裹，用于验证清理逻辑 */
+    public static final String SAMPLE_REPORT = "```markdown\n# 工作周报（12月15日—12月21日）\n\n## 本周工作\n\n- **完成**登录模块开发\n- 梳理了需求文档\n\n| 事项 | 进度 |\n| --- | --- |\n| 登录模块 | 100% |\n\n## 下周计划\n\n1. 联调\n2. 提测\n```";
 
     public MockModelServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -33,6 +38,7 @@ public class MockModelServer implements AutoCloseable {
             try (InputStream in = exchange.getRequestBody()) {
                 body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
+            lastBody = body;
             Matcher m = MODEL.matcher(body);
             String model = m.find() ? m.group(1) : "";
             if ("boom".equals(model)) {
@@ -51,14 +57,17 @@ public class MockModelServer implements AutoCloseable {
             while (c.find()) {
                 user = c.group(1);
             }
-            String reply = (body.contains("\"role\":\"system\"") ? "S|" : "") + "echo:" + user;
+            // 周报生成的请求（系统提示词含“职场写作助手”）返回一份示例周报
+            String reply = body.contains("职场写作助手") ? SAMPLE_REPORT
+                    : (body.contains("\"role\":\"system\"") ? "S|" : "") + "echo:" + user;
             if (body.contains("\"stream\":true")) {
                 String sse = "data: {\"choices\":[{\"delta\":{\"content\":\"" + reply + "\"}}]}\n\n"
                         + "data: [DONE]\n\n";
                 send(exchange, 200, "text/event-stream", sse);
             } else {
+                String safe = reply.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
                 send(exchange, 200, "application/json", "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\""
-                        + reply + "\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":5}}");
+                        + safe + "\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":5}}");
             }
         });
         // 多线程处理，避免“慢模型”占住唯一的处理线程，影响并发的其他请求
