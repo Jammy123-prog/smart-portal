@@ -1,0 +1,11 @@
+node_modules
+dist
+target
+data
+*.log
+.idea
+.vscode
+.DS_Store
+# 与项目代码无关的本地资料与工具目录
+document/
+.workbuddy/
