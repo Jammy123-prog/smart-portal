@@ -83,7 +83,7 @@ public class MyModelClient implements ChatModelClient {
 cd backend && mvn spring-boot:run
 
 # 前端
-cd frontend && npm install && npm run dev   # http://localhost:5173
+cd frontend && npm install && npm run dev   # http://localhost:5180
 ```
 
 - 默认账号：`admin / admin123`（首次启动自动创建，可用 `PORTAL_ADMIN_PASSWORD` 覆盖）
