@@ -106,10 +106,11 @@ cd deploy && docker compose up -d --build
 | `PORTAL_ADMIN_PASSWORD` | 初始管理员密码 |
 | `PORTAL_JWT_SECRET` | JWT 密钥，至少 32 字符，务必修改 |
 | `PORTAL_CORS_ORIGINS` | 允许的前端来源，逗号分隔；生产环境填具体域名 |
+| `PORTAL_CRYPTO_KEY` | 模型 API Key 的加密密钥；留空则派生自 JWT 密钥。变更后已保存的 Key 将无法解密，需重新填写 |
 
 ## 已知限制 / 后续建议
 
-- API Key 目前明文存库，生产建议加密存储或改为引用环境变量
+- 模型 API Key 已加密存库（AES-256-GCM），但加密密钥与程序同机部署，无法防御服务器被完全控制的情况
 - 角色只有「管理员 / 普通用户」两种，尚无细粒度权限
 - 站内嵌入依赖对方网站允许 iframe，多数外部网站会拒绝，此时请用新窗口打开
 - 登录限流为单机内存实现，多实例部署需改为共享存储
