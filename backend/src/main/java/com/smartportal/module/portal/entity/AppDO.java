@@ -1,5 +1,6 @@
 package com.smartportal.module.portal.entity;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.smartportal.common.BaseEntity;
 import lombok.Data;
@@ -32,4 +33,12 @@ public class AppDO extends BaseEntity {
 
     /** 1=启用 0=停用 */
     private Integer status;
+
+    /** 启动方案（JSON，仅管理员可读写，不随应用列表返回） */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String launchConfig;
+
+    /** 是否配置了启动方案 */
+    @TableField(exist = false)
+    private Boolean launchable;
 }

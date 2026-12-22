@@ -16,6 +16,7 @@ import {
 } from '@/api/portal'
 import IconTile from '@/components/IconTile.vue'
 import HealthDot from '@/components/HealthDot.vue'
+import LaunchConfigDialog from '@/components/LaunchConfigDialog.vue'
 import { usePortalStore } from '@/stores/portal'
 import type { Category, PortalApp } from '@/types'
 
@@ -42,6 +43,13 @@ const loading = ref(false)
 
 const appVisible = ref(false)
 const appForm = reactive<Partial<PortalApp>>({})
+
+/** 正在配置启动方案的应用 */
+const launchApp = ref<PortalApp | null>(null)
+async function onLaunchSaved() {
+  await load()
+  portal.load()
+}
 
 const catVisible = ref(false)
 const catForm = reactive<Partial<Category>>({})
@@ -144,7 +152,12 @@ onMounted(load)
             <span class="tile-wrap"><IconTile :app="row" :size="36" /><HealthDot :app-id="row.id" /></span>
           </template>
         </el-table-column>
-        <el-table-column prop="name" label="名称" min-width="140" />
+        <el-table-column label="名称" min-width="180">
+          <template #default="{ row }">
+            <span>{{ row.name }}</span>
+            <el-tag v-if="row.launchable" size="small" effect="plain" class="launch-tag">可一键启动</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="分类" width="120">
           <template #default="{ row }">{{ catName(row.categoryId) }}</template>
         </el-table-column>
@@ -177,9 +190,10 @@ onMounted(load)
             <el-switch :model-value="row.status === 1" @change="saveAppApi({ ...row, status: row.status === 1 ? 0 : 1 }).then(load)" />
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="150">
+        <el-table-column label="操作" width="230">
           <template #default="{ row }">
             <el-button link type="primary" @click="editApp(row)">编辑</el-button>
+            <el-button link :type="row.launchable ? 'success' : 'primary'" @click="launchApp = row">启动方案</el-button>
             <el-button link type="danger" @click="removeApp(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -234,6 +248,8 @@ onMounted(load)
         <el-button type="primary" @click="submitCat">保存</el-button>
       </template>
     </el-dialog>
+
+    <LaunchConfigDialog :app="launchApp" @close="launchApp = null" @saved="onLaunchSaved" />
   </div>
 </template>
 
@@ -264,5 +280,8 @@ onMounted(load)
 .muted {
   color: var(--sp-text-2);
   font-size: 12px;
+}
+.launch-tag {
+  margin-left: 6px;
 }
 </style>

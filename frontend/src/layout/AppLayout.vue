@@ -27,6 +27,7 @@ import { useBoardStore } from '@/stores/board'
 import TabBar from '@/components/TabBar.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import ProfileDialog from '@/components/ProfileDialog.vue'
+import LaunchPanel from '@/components/LaunchPanel.vue'
 
 const auth = useAuthStore()
 const tabs = useTabsStore()
@@ -216,6 +217,7 @@ onUnmounted(() => {
 
     <CommandPalette />
     <ProfileDialog v-model="profileVisible" />
+    <LaunchPanel />
   </div>
 </template>
 

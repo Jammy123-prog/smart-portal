@@ -1,5 +1,18 @@
 import { del, get, http, post, put } from './request'
-import type { AppGroup, AppHealth, AuthResp, Category, PortalApp, Todo, TopApp, UserInfo, Widget } from '@/types'
+import type {
+  AppGroup,
+  AppHealth,
+  AuthResp,
+  Category,
+  LaunchConfig,
+  LaunchStatus,
+  PortalApp,
+  ProjectDraft,
+  Todo,
+  TopApp,
+  UserInfo,
+  Widget,
+} from '@/types'
 
 export const loginApi = (data: { username: string; password: string }) => post<AuthResp>('/api/auth/login', data)
 export const meApi = () => get<UserInfo>('/api/auth/me')
@@ -27,6 +40,18 @@ export const importPortalApi = (data: unknown) => post<{ created: number; update
 export const appsApi = () => get<PortalApp[]>('/api/portal/apps')
 export const saveAppApi = (data: Partial<PortalApp>) => post<PortalApp>('/api/portal/apps', data)
 export const deleteAppApi = (id: number) => del<void>(`/api/portal/apps/${id}`)
+
+// 一键启动（启动方案仅管理员可配置；启动、停止对所有登录用户开放）
+export const analyzeLaunchApi = (dir: string) =>
+  post<ProjectDraft>('/api/portal/apps/launch/analyze', { dir })
+export const installLaunchDepsApi = (dir: string) =>
+  post<void>('/api/portal/apps/launch/install', { dir })
+export const launchConfigApi = (id: number) => get<LaunchConfig>(`/api/portal/apps/${id}/launch`)
+export const saveLaunchConfigApi = (id: number, services: LaunchConfig['services']) =>
+  put<LaunchConfig>(`/api/portal/apps/${id}/launch`, { services })
+export const startLaunchApi = (id: number) => post<LaunchStatus>(`/api/portal/apps/${id}/launch/start`)
+export const stopLaunchApi = (id: number) => post<LaunchStatus>(`/api/portal/apps/${id}/launch/stop`)
+export const launchStatusApi = (id: number) => get<LaunchStatus>(`/api/portal/apps/${id}/launch/status`)
 
 // 可用性监测
 export const appHealthApi = () => get<Record<string, AppHealth>>('/api/portal/apps/health')

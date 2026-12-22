@@ -27,29 +27,29 @@ public class AppService {
     private final AppAccessMapper accessMapper;
 
     public List<AppDO> listEnabledByCategory(Long categoryId) {
-        return appMapper.selectList(Wrappers.<AppDO>lambdaQuery()
+        return mark(appMapper.selectList(Wrappers.<AppDO>lambdaQuery()
                 .eq(AppDO::getCategoryId, categoryId)
                 .eq(AppDO::getStatus, 1)
-                .orderByAsc(AppDO::getSort).orderByAsc(AppDO::getId));
+                .orderByAsc(AppDO::getSort).orderByAsc(AppDO::getId)));
     }
 
     public List<AppDO> listAll() {
-        return appMapper.selectList(Wrappers.<AppDO>lambdaQuery()
+        return mark(appMapper.selectList(Wrappers.<AppDO>lambdaQuery()
                 .orderByAsc(AppDO::getCategoryId)
-                .orderByAsc(AppDO::getSort).orderByAsc(AppDO::getId));
+                .orderByAsc(AppDO::getSort).orderByAsc(AppDO::getId)));
     }
 
     public List<AppDO> listEnabled() {
-        return appMapper.selectList(Wrappers.<AppDO>lambdaQuery()
+        return mark(appMapper.selectList(Wrappers.<AppDO>lambdaQuery()
                 .eq(AppDO::getStatus, 1)
-                .orderByAsc(AppDO::getSort).orderByAsc(AppDO::getId));
+                .orderByAsc(AppDO::getSort).orderByAsc(AppDO::getId)));
     }
 
     public List<AppDO> listByIds(List<Long> ids) {
         if (ids.isEmpty()) {
             return List.of();
         }
-        return appMapper.selectBatchIds(ids);
+        return mark(appMapper.selectBatchIds(ids));
     }
 
     /** 关键字搜索：名称 / 描述模糊匹配 */
@@ -58,10 +58,25 @@ public class AppService {
         if (kw.isEmpty()) {
             return List.of();
         }
-        return appMapper.selectList(Wrappers.<AppDO>lambdaQuery()
+        return mark(appMapper.selectList(Wrappers.<AppDO>lambdaQuery()
                 .eq(AppDO::getStatus, 1)
                 .and(w -> w.like(AppDO::getName, kw).or().like(AppDO::getDescription, kw))
-                .orderByAsc(AppDO::getSort).orderByAsc(AppDO::getId));
+                .orderByAsc(AppDO::getSort).orderByAsc(AppDO::getId)));
+    }
+
+    /** 按编号取应用（含已停用的），不存在时抛出异常 */
+    public AppDO require(Long id) {
+        AppDO app = appMapper.selectById(id);
+        if (app == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "应用不存在");
+        }
+        return app;
+    }
+
+    /** 标记是否配置了启动方案；启动方案本身不随列表返回 */
+    private static List<AppDO> mark(List<AppDO> list) {
+        list.forEach(a -> a.setLaunchable(a.getLaunchConfig() != null && !a.getLaunchConfig().isBlank()));
+        return list;
     }
 
     /** 记录一次点击访问 */
@@ -179,5 +194,14 @@ public class AppService {
     @Transactional
     public void delete(Long id) {
         appMapper.deleteById(id);
+    }
+
+    /** 只更新启动方案（已校验过的 JSON），不影响应用的其他字段 */
+    @Transactional
+    public void updateLaunchConfig(AppDO app) {
+        appMapper.update(null, Wrappers.<AppDO>lambdaUpdate()
+                .eq(AppDO::getId, app.getId())
+                .set(AppDO::getLaunchConfig, app.getLaunchConfig())
+                .set(AppDO::getUpdateTime, LocalDateTime.now()));
     }
 }

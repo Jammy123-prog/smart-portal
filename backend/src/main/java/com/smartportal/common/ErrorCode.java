@@ -34,6 +34,9 @@ public enum ErrorCode {
     REPORT_NOT_FOUND(3008, "周报不存在"),
     REPORT_NO_LOGS(3009, "所选时间段内没有工作记录，请先记录工作内容"),
     REPORT_FILE_INVALID(4003, "请上传有效的 Word 文档（.docx）"),
+    LAUNCH_NOT_CONFIGURED(3010, "该应用没有配置启动方案"),
+    LAUNCH_BUSY(3011, "应用正在启动或停止，请稍候"),
+    LAUNCH_INVALID(3012, "启动方案无效"),
     UPLOAD_TOO_LARGE(4001, "文件大小超出限制"),
     UPLOAD_TYPE_INVALID(4002, "仅支持 PNG/JPG/SVG/WebP 图片");
 

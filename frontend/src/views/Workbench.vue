@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowUp, Grid, MagicStick, Monitor, Star, StarFilled, TopRight } from '@element-plus/icons-vue'
+import { ArrowUp, Grid, MagicStick, Monitor, Star, StarFilled, TopRight, VideoPlay } from '@element-plus/icons-vue'
 import IconTile from '@/components/IconTile.vue'
 import HealthDot from '@/components/HealthDot.vue'
 import WidgetPanel from '@/components/WidgetPanel.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePortalStore } from '@/stores/portal'
 import { useTabsStore } from '@/stores/tabs'
+import { useLaunchStore } from '@/stores/launch'
 import { useRouter } from 'vue-router'
 import type { Agent, PortalApp } from '@/types'
 import { isInternal, openInternal } from '@/utils/app'
@@ -16,6 +17,7 @@ defineOptions({ name: 'WorkbenchView' })
 
 const portal = usePortalStore()
 const auth = useAuthStore()
+const launch = useLaunchStore()
 const tabs = useTabsStore()
 const router = useRouter()
 
@@ -69,6 +71,11 @@ function toggle(id: number) {
   if (s.has(id)) s.delete(id)
   else s.add(id)
   expanded.value = s
+}
+
+/** 配置了启动方案且服务没有在运行时，卡片上显示「启动」 */
+function canLaunch(app: PortalApp) {
+  return !!app.launchable && portal.health[app.id]?.state !== 'UP'
 }
 
 async function open(app: PortalApp) {
@@ -220,6 +227,7 @@ onActivated(() => (portal.loaded ? portal.refreshRecent().catch(() => undefined)
             <div class="hover">
               <el-tooltip content="取消常用"><el-button circle size="small" :icon="StarFilled" @click.stop="toggleFavorite(app)" /></el-tooltip>
               <el-tooltip content="站内打开"><el-button circle size="small" :icon="Monitor" @click.stop="embed(app)" /></el-tooltip>
+              <el-tooltip v-if="canLaunch(app)" content="一键启动所需服务"><el-button circle size="small" :icon="VideoPlay" @click.stop="launch.open(app)" /></el-tooltip>
             </div>
           </div>
           <div v-else class="row" @click="open(app)">
@@ -231,6 +239,7 @@ onActivated(() => (portal.loaded ? portal.refreshRecent().catch(() => undefined)
               <el-button link :icon="StarFilled" @click.stop="toggleFavorite(app)" />
               <el-button v-if="!isInternal(app)" link :icon="TopRight" title="新窗口" @click.stop="open({ ...app, openMode: 'BLANK' })" />
               <el-button v-if="app.openMode === 'BLANK'" link :icon="Monitor" title="站内打开" @click.stop="embed(app)" />
+              <el-button v-if="canLaunch(app)" link :icon="VideoPlay" title="一键启动" @click.stop="launch.open(app)" />
             </span>
           </div>
         </template>
@@ -288,6 +297,9 @@ onActivated(() => (portal.loaded ? portal.refreshRecent().catch(() => undefined)
               <el-tooltip v-else-if="app.openMode === 'BLANK'" content="站内打开">
                 <el-button circle size="small" :icon="Monitor" @click.stop="embed(app)" />
               </el-tooltip>
+              <el-tooltip v-if="canLaunch(app)" content="一键启动所需服务">
+                <el-button circle size="small" :icon="VideoPlay" @click.stop="launch.open(app)" />
+              </el-tooltip>
             </div>
           </div>
           <div v-else class="row" @click="open(app)">
@@ -301,6 +313,7 @@ onActivated(() => (portal.loaded ? portal.refreshRecent().catch(() => undefined)
             <span class="r-acts">
               <el-button link :icon="portal.favoriteIds.includes(app.id) ? StarFilled : Star" @click.stop="toggleFavorite(app)" />
               <el-button v-if="app.openMode === 'BLANK'" link :icon="Monitor" title="站内打开" @click.stop="embed(app)" />
+              <el-button v-if="canLaunch(app)" link :icon="VideoPlay" title="一键启动" @click.stop="launch.open(app)" />
             </span>
           </div>
         </template>

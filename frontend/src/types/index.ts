@@ -38,6 +38,62 @@ export interface PortalApp {
   openMode: 'BLANK' | 'IFRAME' | 'INTERNAL'
   sort: number
   status: number
+  /** 是否配置了一键启动方案 */
+  launchable?: boolean
+}
+
+/** 启动方案中的一个服务：在指定目录执行命令，按端口或地址判断是否就绪 */
+export interface LaunchService {
+  name: string
+  dir: string
+  command: string
+  env?: Record<string, string>
+  healthUrl?: string | null
+  port?: number | null
+  waitSeconds?: number | null
+  required?: boolean
+}
+
+export interface LaunchConfig {
+  services: LaunchService[]
+}
+
+/** 本机项目分析结果 */
+export interface ProjectDraft {
+  dir: string
+  name: string
+  kind: string
+  packageManager: string | null
+  command: string | null
+  installNeeded: boolean
+  listenPort: number | null
+  dependsOn: { url: string; port: number; local: boolean; listening: boolean }[]
+  notes: string[]
+}
+
+export interface LaunchServiceStatus {
+  name: string
+  state: 'STOPPED' | 'STARTING' | 'RUNNING' | 'FAILED' | string
+  message: string
+  pid: number | null
+  log: string[]
+}
+
+export interface LaunchTaskStatus {
+  dir: string
+  command: string
+  running: boolean
+  exitCode: number | null
+  log: string[]
+}
+
+export interface LaunchStatus {
+  configured: boolean
+  run: 'IDLE' | 'STARTING' | 'STOPPING' | string
+  message: string
+  services: LaunchServiceStatus[]
+  ready: boolean
+  tasks: LaunchTaskStatus[]
 }
 
 export interface AppGroup {
