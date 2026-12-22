@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Close, Notebook, Plus, Tickets, TrendCharts } from '@element-plus/icons-vue'
+import { Close, MagicStick, Notebook, Plus, Tickets, TrendCharts } from '@element-plus/icons-vue'
+import DOMPurify from 'dompurify'
+import { marked } from 'marked'
 import { usageStatsApi } from '@/api/model'
+import { generateBriefingApi } from '@/api/portal'
 import { useBoardStore } from '@/stores/board'
 import type { UsageStats, Widget } from '@/types'
 
-/** 工作台小组件：待办、快捷笔记、用量概览，可增删和拖动排序 */
+/** 工作台小组件：待办、快捷笔记、用量概览、AI 今日简报，可增删和拖动排序 */
 const board = useBoardStore()
 
 const META: Record<string, { title: string; icon: unknown }> = {
   todo: { title: '待办', icon: Tickets },
   note: { title: '快捷笔记', icon: Notebook },
   usage: { title: '用量概览', icon: TrendCharts },
+  briefing: { title: 'AI 今日简报', icon: MagicStick },
 }
 
 const stats = ref<UsageStats | null>(null)
@@ -20,12 +24,32 @@ const newTodo = ref('')
 const noteState = ref<'' | 'saving' | 'saved'>('')
 let noteTimer: ReturnType<typeof setTimeout> | null = null
 let dragIndex: number | null = null
+const briefingBusy = ref(false)
 
 const addable = computed(() => Object.keys(META).filter((t) => !board.widgets.some((w) => w.type === t)))
 
 async function loadStats() {
   stats.value = await usageStatsApi(7).catch(() => null)
 }
+
+const renderBriefing = (md: string) => DOMPurify.sanitize(marked.parse(md, { async: false }) as string)
+
+/** 用默认模型汇总今天的数据，结果保存在小组件里，下次打开仍在 */
+async function generateBriefing(w: Widget) {
+  if (briefingBusy.value) return
+  briefingBusy.value = true
+  try {
+    const briefing = await generateBriefingApi()
+    await board.saveWidgetConfig(w.id, { briefing })
+  } catch {
+    /* 请求层已提示错误 */
+  } finally {
+    briefingBusy.value = false
+  }
+}
+
+/** 后端返回的时间形如 2026-12-23T01:01:17，这里显示为 12-23 01:01 */
+const briefingTime = (t: string) => (t ? t.replace('T', ' ').slice(5, 16) : '')
 
 function add(type: string) {
   board.saveWidgets([...board.widgets.map(payload), { type }]).catch(() => ElMessage.error('添加失败，请检查后端服务'))
@@ -166,6 +190,26 @@ onMounted(async () => {
           </div>
         </template>
         <div v-else class="w-empty">暂无调用数据</div>
+      </div>
+
+      <div v-else-if="w.type === 'briefing'" class="w-body">
+        <template v-if="w.config.briefing">
+          <div class="b-meta">{{ briefingTime(w.config.briefing.time) }} · {{ w.config.briefing.providerName }}</div>
+          <div class="b-content" v-html="renderBriefing(w.config.briefing.content)" />
+        </template>
+        <div v-else class="w-empty">汇总今天的待办、工作记录、常用应用和用量</div>
+        <div class="b-foot">
+          <el-button
+            link
+            type="primary"
+            size="small"
+            :icon="MagicStick"
+            :loading="briefingBusy"
+            @click="generateBriefing(w)"
+          >
+            {{ w.config.briefing ? '重新生成' : '生成今日简报' }}
+          </el-button>
+        </div>
       </div>
 
       <div v-else class="w-body"><div class="w-empty">未知的小组件</div></div>
@@ -313,6 +357,40 @@ onMounted(async () => {
   color: var(--sp-text);
   font-size: 13px;
   line-height: 1.6;
+}
+
+/* AI 今日简报 */
+.b-meta {
+  font-size: 12px;
+  color: var(--sp-text-2);
+  margin-bottom: 4px;
+}
+.b-content {
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.b-content :deep(h2),
+.b-content :deep(h3) {
+  font-size: 13px;
+  margin: 8px 0 2px;
+  color: var(--sp-text);
+}
+.b-content :deep(h2:first-child),
+.b-content :deep(h3:first-child) {
+  margin-top: 0;
+}
+.b-content :deep(ul),
+.b-content :deep(ol) {
+  padding-left: 18px;
+  margin: 2px 0;
+}
+.b-content :deep(p) {
+  margin: 2px 0;
+}
+.b-foot {
+  margin-top: 6px;
+  text-align: right;
 }
 
 /* 用量概览 */

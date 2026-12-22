@@ -17,8 +17,11 @@ import com.smartportal.module.report.entity.WorkLogDO;
 import com.smartportal.module.report.mapper.ReportMapper;
 import com.smartportal.module.report.mapper.ReportTemplateMapper;
 import com.smartportal.module.report.mapper.WorkLogMapper;
+import com.smartportal.module.portal.entity.TodoDO;
+import com.smartportal.module.portal.mapper.TodoMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -44,6 +47,7 @@ public class ReportService {
     private static final DateTimeFormatter CN_DATE = DateTimeFormatter.ofPattern("M月d日", Locale.CHINA);
 
     private final WorkLogMapper workLogMapper;
+    private final TodoMapper todoMapper;
     private final ReportMapper reportMapper;
     private final ReportTemplateMapper templateMapper;
     private final ModelProviderService providerService;
@@ -118,6 +122,44 @@ public class ReportService {
 
     public void deleteLog(Long userId, Long id) {
         workLogMapper.deleteById(ownLog(userId, id).getId());
+    }
+
+    /**
+     * 把时间段内完成的待办写入工作记录（按完成日期归档），返回带入的条数。
+     * 已经带入过的待办（包括带入后被删除的记录）不会重复带入。
+     */
+    @Transactional
+    public int importTodos(Long userId, LocalDate start, LocalDate end) {
+        if (start == null || end == null) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "请选择时间段");
+        }
+        if (end.isBefore(start)) {
+            LocalDate t = start;
+            start = end;
+            end = t;
+        }
+        List<TodoDO> todos = todoMapper.selectList(
+                Wrappers.<TodoDO>lambdaQuery()
+                        .eq(TodoDO::getUserId, userId)
+                        .eq(TodoDO::getDone, 1)
+                        .isNotNull(TodoDO::getDoneTime)
+                        .ge(TodoDO::getDoneTime, start.atStartOfDay())
+                        .lt(TodoDO::getDoneTime, end.plusDays(1).atStartOfDay())
+                        .orderByAsc(TodoDO::getDoneTime));
+        int n = 0;
+        for (TodoDO t : todos) {
+            if (t.getDoneTime() == null || workLogMapper.countBySource(userId, t.getId()) > 0) {
+                continue;
+            }
+            WorkLogDO log = new WorkLogDO();
+            log.setUserId(userId);
+            log.setWorkDate(t.getDoneTime().toLocalDate());
+            log.setContent(t.getContent() == null ? "" : t.getContent());
+            log.setSourceId(t.getId());
+            workLogMapper.insert(log);
+            n++;
+        }
+        return n;
     }
 
     private WorkLogDO ownLog(Long userId, Long id) {

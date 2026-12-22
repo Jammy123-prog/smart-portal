@@ -146,6 +146,8 @@ export interface ModelProvider {
   todayCost: number
   /** 今日是否已被上限阻止调用 */
   blocked: boolean
+  /** 1=支持图片输入（截图提问） */
+  vision: number
 }
 
 /** 智能体：预设了角色设定与模型的对话入口 */
@@ -201,15 +203,17 @@ export interface CommandResult {
 /** 工作台小组件 */
 export interface Widget {
   id: number
-  type: 'todo' | 'note' | 'usage' | string
+  type: 'todo' | 'note' | 'usage' | 'briefing' | string
   sort: number
-  config: { content?: string }
+  config: { content?: string; briefing?: BriefingResult }
 }
 
 export interface Todo {
   id: number
   content: string
   done: number
+  /** 完成时间，未完成时为空 */
+  doneTime?: string | null
 }
 
 export interface ChatMessage {
@@ -249,6 +253,8 @@ export interface WorkLog {
   id: number
   workDate: string
   content: string
+  /** 来源：由待办带入时为待办 id */
+  sourceId?: number | null
   createTime: string
 }
 
@@ -277,4 +283,65 @@ export interface ReportTemplateInfo {
   /** 模板的文字大纲 */
   outline: string[]
   uploadTime: string
+}
+
+// ---------- 通知中心 ----------
+
+/** 一条通知：公告 / 模型费用预警 / 应用异常 */
+export interface NotificationItem {
+  key: string
+  kind: 'notice' | 'quota' | 'app' | string
+  title: string
+  content: string | null
+  level: 'info' | 'success' | 'warning' | 'danger' | string
+  time: string
+  read: boolean
+  /** 点击后跳转的门户路径 */
+  link: string | null
+  /** 关联对象编号（公告或应用） */
+  refId: number | null
+}
+
+export interface NotificationFeed {
+  items: NotificationItem[]
+  unread: number
+}
+
+/** 管理员发布的公告 */
+export interface NoticeItem {
+  id: number
+  title: string
+  content: string | null
+  level: string
+  link: string | null
+  /** 1=发布中 0=已撤下 */
+  status: number
+  createTime: string
+  read: boolean
+  createBy: number | null
+  createByName: string | null
+}
+
+/** AI 生成的今日简报 */
+export interface BriefingResult {
+  content: string
+  providerCode: string
+  providerName: string
+  time: string
+}
+
+export interface ActivityDay {
+  date: string
+  opens: number
+  chats: number
+}
+
+/** 我的活跃度：近 N 周每天打开应用与对话的次数 */
+export interface Activity {
+  startDate: string
+  weeks: number
+  total: number
+  activeDays: number
+  streak: number
+  days: ActivityDay[]
 }

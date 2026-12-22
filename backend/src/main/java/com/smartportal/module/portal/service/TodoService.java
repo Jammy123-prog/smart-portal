@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /** 待办事项（工作台“待办”小组件的数据） */
@@ -43,6 +44,7 @@ public class TodoService {
         return t;
     }
 
+    /** 修改内容或完成状态；完成时记录完成时间，取消完成则清空 */
     public TodoDO update(Long userId, Long id, String content, Integer done) {
         TodoDO t = requireOwn(userId, id);
         if (content != null) {
@@ -52,10 +54,17 @@ public class TodoService {
             }
             t.setContent(c.length() > CONTENT_MAX ? c.substring(0, CONTENT_MAX) : c);
         }
-        if (done != null) {
-            t.setDone(done == 1 ? 1 : 0);
-        }
-        todoMapper.updateById(t);
+        boolean wasDone = t.getDone() != null && t.getDone() == 1;
+        t.setDone(done == null ? (wasDone ? 1 : 0) : (done == 1 ? 1 : 0));
+        boolean isDone = t.getDone() == 1;
+        // 重复标记为已完成时保留原来的完成时间
+        t.setDoneTime(isDone ? (wasDone && t.getDoneTime() != null ? t.getDoneTime() : LocalDateTime.now()) : null);
+        // updateById 会跳过空值，取消完成时需要显式把完成时间置空
+        todoMapper.update(null, Wrappers.<TodoDO>lambdaUpdate()
+                .eq(TodoDO::getId, id)
+                .set(TodoDO::getContent, t.getContent())
+                .set(TodoDO::getDone, t.getDone())
+                .set(TodoDO::getDoneTime, t.getDoneTime()));
         return t;
     }
 

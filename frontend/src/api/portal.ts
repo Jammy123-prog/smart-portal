@@ -1,11 +1,15 @@
 import { del, get, http, post, put } from './request'
 import type {
+  Activity,
   AppGroup,
   AppHealth,
   AuthResp,
+  BriefingResult,
   Category,
   LaunchConfig,
   LaunchStatus,
+  NoticeItem,
+  NotificationFeed,
   PortalApp,
   ProjectDraft,
   Todo,
@@ -76,6 +80,22 @@ export const updateTodoApi = (id: number, data: { content?: string; done?: numbe
   put<Todo>(`/api/portal/todos/${id}`, data)
 export const deleteTodoApi = (id: number) => del<void>(`/api/portal/todos/${id}`)
 export const clearDoneTodosApi = () => del<{ cleared: number }>('/api/portal/todos/done')
+
+// 通知中心与公告
+export const notificationsApi = () => get<NotificationFeed>('/api/portal/notifications')
+export const readNoticesApi = (ids: number[]) => post<void>('/api/portal/notifications/read', { ids })
+export const readAllNoticesApi = () => post<{ read: number }>('/api/portal/notifications/read-all')
+export const publishNoticeApi = (data: { title: string; content: string; level: string; link: string }) =>
+  post<NoticeItem>('/api/portal/notices', data)
+export const allNoticesApi = () => get<NoticeItem[]>('/api/portal/notices')
+export const setNoticeStatusApi = (id: number, status: number) =>
+  put<void>(`/api/portal/notices/${id}/status`, { status })
+export const deleteNoticeApi = (id: number) => del<void>(`/api/portal/notices/${id}`)
+
+// AI 今日简报与个人活跃度
+export const generateBriefingApi = (providerCode?: string | null) =>
+  post<BriefingResult>('/api/portal/briefing/generate', { providerCode }, 120000)
+export const activityApi = (weeks = 12) => get<Activity>('/api/portal/activity', { weeks })
 export async function uploadApi(file: File): Promise<string> {
   const fd = new FormData()
   fd.append('file', file)

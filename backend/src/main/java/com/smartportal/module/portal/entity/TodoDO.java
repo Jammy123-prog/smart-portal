@@ -18,4 +18,7 @@ public class TodoDO extends BaseEntity {
     private Integer done;
 
     private Integer sort;
+
+    /** 完成时间，未完成时为空 */
+    private java.time.LocalDateTime doneTime;
 }

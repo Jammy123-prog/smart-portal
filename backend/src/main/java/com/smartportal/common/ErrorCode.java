@@ -37,6 +37,7 @@ public enum ErrorCode {
     LAUNCH_NOT_CONFIGURED(3010, "该应用没有配置启动方案"),
     LAUNCH_BUSY(3011, "应用正在启动或停止，请稍候"),
     LAUNCH_INVALID(3012, "启动方案无效"),
+    MODEL_NO_VISION(3013, "该模型未开启图片输入"),
     UPLOAD_TOO_LARGE(4001, "文件大小超出限制"),
     UPLOAD_TYPE_INVALID(4002, "仅支持 PNG/JPG/SVG/WebP 图片");
 

@@ -55,7 +55,19 @@ public class OllamaClient extends HttpChatClient {
             options.put("num_predict", req.maxTokens());
         }
         ArrayNode messages = root.putArray("messages");
-        req.messages().forEach(m -> messages.addObject().put("role", m.role()).put("content", m.content()));
+        req.messages().forEach(m -> {
+            ObjectNode msg = messages.addObject().put("role", m.role());
+            if (m.hasImages()) {
+                msg.put("content", m.content() == null ? "" : m.content());
+                ArrayNode images = msg.putArray("images");
+                // Ollama 只接收不带 data URL 前缀的 base64
+                for (String img : m.images()) {
+                    images.add(img.substring(img.indexOf(',') + 1));
+                }
+            } else {
+                msg.put("content", m.content());
+            }
+        });
         return root.toString();
     }
 

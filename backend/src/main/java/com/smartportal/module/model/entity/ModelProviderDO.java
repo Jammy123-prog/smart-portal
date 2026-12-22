@@ -68,6 +68,9 @@ public class ModelProviderDO extends BaseEntity {
     /** 超过每日上限后的处理：WARN 仅提醒 / BLOCK 停止调用 */
     private String limitAction;
 
+    /** 1=模型支持图片输入（截图提问） */
+    private Integer vision;
+
     /** 今日已产生费用（元），返回前端时填充 */
     @TableField(exist = false)
     private BigDecimal todayCost;

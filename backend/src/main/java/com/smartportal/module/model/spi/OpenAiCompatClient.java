@@ -50,7 +50,19 @@ public class OpenAiCompatClient extends HttpChatClient {
             root.put("max_tokens", req.maxTokens());
         }
         ArrayNode messages = root.putArray("messages");
-        req.messages().forEach(m -> messages.addObject().put("role", m.role()).put("content", m.content()));
+        req.messages().forEach(m -> {
+            ObjectNode msg = messages.addObject().put("role", m.role());
+            if (m.hasImages()) {
+                // 多模态格式：content 为数组，依次放文字和图片
+                ArrayNode parts = msg.putArray("content");
+                parts.addObject().put("type", "text").put("text", m.content() == null ? "" : m.content());
+                for (String img : m.images()) {
+                    parts.addObject().put("type", "image_url").putObject("image_url").put("url", img);
+                }
+            } else {
+                msg.put("content", m.content());
+            }
+        });
         return root.toString();
     }
 

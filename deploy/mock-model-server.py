@@ -9,7 +9,24 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 CONTENT = re.compile(r'"content":"([^"]*)"')
+TEXT = re.compile(r'"text":"([^"]*)"')
 MODEL = re.compile(r'"model":"([^"]*)"')
+# 请求里的图片：OpenAI 兼容格式的 image_url，或 Ollama 格式的 images 数组
+IMAGE = re.compile(r'"type":"image_url"|"images":\["[A-Za-z0-9+/]{20,}')
+
+# 今日简报请求（系统提示词含「今日简报」）返回的示例简报
+SAMPLE_BRIEFING = """## 今日重点
+
+- 已完成 1 项待办，继续推进手头的工作
+
+## 待办提醒
+
+- 先完成「写周报」
+
+## 一句话建议
+
+先做最重要的一件事。
+"""
 
 # 周报生成请求（系统提示词含“职场写作助手”）返回的示例周报
 SAMPLE_REPORT = """# 工作周报（12月15日—12月21日）
@@ -54,7 +71,21 @@ class Handler(BaseHTTPRequestHandler):
         user = ""
         for c in CONTENT.finditer(body):
             user = c.group(1)
-        text = ("S|" if '"role":"system"' in body else "") + "echo:" + user
+        # 带图片的消息 content 为数组，文字在 text 字段里
+        for c in TEXT.finditer(body):
+            user = c.group(1)
+        images = len(IMAGE.findall(body))
+        if images:
+            print("mock: received %d image(s)" % images, flush=True)
+        if "「今日简报」" in body:
+            # AI 今日简报请求：返回一份示例简报
+            resp = {"choices": [{"message": {"role": "assistant", "content": SAMPLE_BRIEFING}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 300, "completion_tokens": 200}}
+            return self.reply(200, "application/json", json.dumps(resp, ensure_ascii=False))
+        if images:
+            text = "看图(%d)：%s" % (images, user)
+        else:
+            text = ("S|" if '"role":"system"' in body else "") + "echo:" + user
         if '"stream":true' in body:
             # 先输出半句再继续，模拟流式输出
             head, tail = text[:4], text[4:]

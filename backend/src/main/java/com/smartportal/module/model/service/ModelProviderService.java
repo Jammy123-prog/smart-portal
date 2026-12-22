@@ -144,7 +144,8 @@ public class ModelProviderService {
         BigDecimal limit = price(req.getDailyLimit(), "每日费用上限");
         db.setDailyLimit(limit.signum() == 0 ? null : limit);
         db.setLimitAction(ModelProviderDO.ACTION_BLOCK.equals(req.getLimitAction())
-                ? ModelProviderDO.ACTION_BLOCK : ModelProviderDO.ACTION_WARN);
+                ? ModelProviderDO.ACTION_BLOCK                 : ModelProviderDO.ACTION_WARN);
+        db.setVision(req.getVision() != null && req.getVision() == 1 ? 1 : 0);
     }
 
     private static BigDecimal price(BigDecimal v, String label) {

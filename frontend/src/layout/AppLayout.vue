@@ -3,7 +3,6 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import {
-  Bell,
   ChatDotRound,
   Expand,
   Fold,
@@ -22,26 +21,25 @@ import { useAuthStore } from '@/stores/auth'
 import { usePortalStore } from '@/stores/portal'
 import { useTabsStore } from '@/stores/tabs'
 import { useUiStore } from '@/stores/ui'
-import { useQuotaStore } from '@/stores/quota'
 import { useBoardStore } from '@/stores/board'
+import { useNoticeStore } from '@/stores/notice'
 import TabBar from '@/components/TabBar.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import ProfileDialog from '@/components/ProfileDialog.vue'
 import LaunchPanel from '@/components/LaunchPanel.vue'
+import NotificationCenter from '@/components/NotificationCenter.vue'
 
 const auth = useAuthStore()
 const tabs = useTabsStore()
 const portal = usePortalStore()
 const ui = useUiStore()
-const quota = useQuotaStore()
+const notice = useNoticeStore()
 const board = useBoardStore()
 const router = useRouter()
 const route = useRoute()
 
 const profileVisible = ref(false)
 const collapsed = ref(localStorage.getItem('sp_sidebar') === '1')
-
-const money = (n: number) => String(parseFloat(n.toFixed(4)))
 
 const menuGroups = computed(() => {
   const groups = [
@@ -94,17 +92,17 @@ async function logout() {
   tabs.reset()
   portal.reset()
   board.reset()
-  quota.reset()
+  notice.reset()
   router.push('/login')
 }
 
 onMounted(() => {
   window.addEventListener('keydown', onKey)
-  quota.start()
+  notice.start()
 })
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
-  quota.stop()
+  notice.stop()
 })
 </script>
 
@@ -121,30 +119,7 @@ onUnmounted(() => {
         <span class="kbd">Ctrl K</span>
       </div>
       <div class="right">
-        <el-popover v-if="quota.alerts.length" placement="bottom-end" width="340" trigger="click">
-          <template #reference>
-            <el-badge :value="quota.alerts.length" :max="9" class="alert-badge">
-              <el-button text :icon="Bell" title="模型费用提醒" />
-            </el-badge>
-          </template>
-          <div class="alert-title">模型今日费用提醒</div>
-          <div v-for="a in quota.alerts" :key="a.code" class="alert-row">
-            <div class="alert-name">
-              <b>{{ a.name }}</b>
-              <el-tag v-if="a.blocked" size="small" type="danger">已停止调用</el-tag>
-            </div>
-            <div class="alert-line sp-mono">
-              ¥{{ money(a.todayCost) }} / ¥{{ money(a.dailyLimit) }}（{{ a.percent }}%）
-            </div>
-            <el-progress
-              :percentage="Math.min(a.percent, 100)"
-              :show-text="false"
-              :stroke-width="6"
-              :color="a.blocked ? '#f56c6c' : '#e6a23c'"
-            />
-          </div>
-          <el-button v-if="auth.isAdmin" link type="primary" size="small" @click="router.push('/models')">调整费用上限</el-button>
-        </el-popover>
+        <NotificationCenter />
         <el-tooltip :content="auth.theme === 'dark' ? '切换浅色' : '切换深色'">
           <el-button text :icon="auth.theme === 'dark' ? Sunny : Moon" @click="auth.toggleTheme" />
         </el-tooltip>
@@ -294,30 +269,6 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 4px;
-}
-.alert-badge {
-  margin-right: 6px;
-}
-.alert-title {
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-.alert-row {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--sp-border);
-  margin-bottom: 8px;
-}
-.alert-name {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-.alert-line {
-  color: var(--sp-text-2);
-  font-size: 12px;
-  margin-bottom: 6px;
 }
 .user {
   display: flex;

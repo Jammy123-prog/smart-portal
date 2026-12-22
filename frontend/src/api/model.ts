@@ -66,7 +66,7 @@ export interface StreamFrame {
 
 /** POST + 流式读取 SSE（EventSource 不支持自定义 Header，故用 fetch） */
 export async function chatStreamApi(
-  body: { providerCode?: string; conversationId?: number; content: string; temperature?: number; agentId?: number },
+  body: { providerCode?: string; conversationId?: number; content: string; temperature?: number; agentId?: number; images?: string[] },
   onFrame: (f: StreamFrame) => void,
   signal?: AbortSignal,
 ) {

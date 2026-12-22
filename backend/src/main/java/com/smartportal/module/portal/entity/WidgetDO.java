@@ -13,7 +13,7 @@ public class WidgetDO extends BaseEntity {
 
     private Long userId;
 
-    /** todo 待办 / note 快捷笔记 / usage 用量概览 */
+    /** todo 待办 / note 快捷笔记 / usage 用量概览 / briefing AI 今日简报 */
     private String type;
 
     private Integer sort;

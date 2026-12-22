@@ -81,6 +81,16 @@ public class ReportController {
         return R.ok(null);
     }
 
+    @Operation(summary = "把时间段内已完成的待办带入工作记录，返回带入条数")
+    @PostMapping("/logs/import-todos")
+    public R<java.util.Map<String, Integer>> importTodos(@RequestBody ImportReq req) {
+        int n = reportService.importTodos(UserContextHolder.getUserId(), date(req.start()), date(req.end()));
+        return R.ok(java.util.Map.of("imported", n));
+    }
+
+    public record ImportReq(String start, String end) {
+    }
+
     // ---------- Word 模板 ----------
 
     @Operation(summary = "我的周报模板")

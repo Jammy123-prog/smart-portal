@@ -26,6 +26,7 @@ import {
   deleteWorkLogApi,
   exportReportApi,
   generateReportApi,
+  importTodosApi,
   reportTemplateApi,
   reportsApi,
   searchWorkLogsApi,
@@ -280,6 +281,28 @@ const shortcuts = [
   { text: '近 14 天', value: () => [addDays(new Date(), -13), new Date()] },
 ]
 
+const importingTodos = ref(false)
+
+/** 把工作台里这段时间内完成的待办写成工作记录（按完成日期），已带入过的不会重复 */
+async function importTodos() {
+  if (!range.value?.[0] || !range.value[1] || importingTodos.value) return
+  importingTodos.value = true
+  try {
+    const imported = await importTodosApi(range.value[0], range.value[1])
+    if (imported) {
+      ElMessage.success(`已带入 ${imported} 条已完成的待办`)
+      await loadWeekLogs()
+      loadRangeCount()
+    } else {
+      ElMessage.info('这段时间没有新的已完成待办可带入')
+    }
+  } catch {
+    /* 请求层已提示错误 */
+  } finally {
+    importingTodos.value = false
+  }
+}
+
 const canGenerate = computed(() => rangeCount.value > 0 && !!providerCode.value && !generating.value)
 
 async function generate(extra?: { startDate: string; endDate: string; requirements?: string | null; providerCode?: string | null }) {
@@ -494,6 +517,7 @@ onMounted(async () => {
             <div class="log-head">
               <span v-if="search" class="log-time">{{ l.workDate.slice(5) }}</span>
               <span class="log-time sp-mono">{{ (l.createTime || '').slice(11, 16) }}</span>
+              <el-tag v-if="l.sourceId" size="small" type="info" effect="plain">来自待办</el-tag>
               <span class="spacer" />
               <el-button text size="small" :icon="EditPen" @click="startEdit(l)" />
               <el-button text size="small" :icon="Delete" @click="removeLog(l)" />
@@ -546,6 +570,17 @@ onMounted(async () => {
                 这段时间有 <b>{{ rangeCount }}</b> 条工作记录
               </template>
               <template v-else>这段时间没有工作记录，请先在左侧记录</template>
+              <el-button
+                class="import-todos"
+                link
+                type="primary"
+                size="small"
+                :icon="Download"
+                :loading="importingTodos"
+                @click="importTodos"
+              >
+                从待办带入
+              </el-button>
             </div>
           </div>
 
@@ -918,9 +953,16 @@ onMounted(async () => {
 .field-hint {
   font-size: 12px;
   color: var(--sp-text-2);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .field-hint.warn {
   color: var(--el-color-warning);
+}
+.import-todos {
+  margin-left: auto;
 }
 .tpl {
   border: 1px solid var(--sp-border);

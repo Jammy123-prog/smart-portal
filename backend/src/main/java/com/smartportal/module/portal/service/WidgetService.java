@@ -23,7 +23,8 @@ public class WidgetService {
     public static final String TODO = "todo";
     public static final String NOTE = "note";
     public static final String USAGE = "usage";
-    private static final List<String> TYPES = List.of(TODO, NOTE, USAGE);
+    public static final String BRIEFING = "briefing";
+    private static final List<String> TYPES = List.of(TODO, NOTE, USAGE, BRIEFING);
     private static final List<String> DEFAULTS = List.of(TODO, USAGE);
     private static final int CONFIG_MAX = 20000;
 

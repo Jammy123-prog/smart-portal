@@ -103,6 +103,27 @@ public class AppService {
         return orderByIds(aggregate(qw, "lastTime"));
     }
 
+    /** 某个用户近 N 天最常打开的应用 */
+    public List<TopApp> topVisitedByUser(Long userId, int days, int limit) {
+        QueryWrapper<AppAccessDO> qw = new QueryWrapper<>();
+        qw.select("app_id AS appId", "COUNT(*) AS cnt")
+                .eq("user_id", userId)
+                .ge("create_time", LocalDateTime.now().minusDays(days))
+                .groupBy("app_id").orderByDesc("cnt")
+                .last("limit " + limit);
+        List<Agg> rows = aggregate(qw, "cnt");
+        Map<Long, AppDO> byId = new HashMap<>();
+        listByIds(rows.stream().map(Agg::appId).toList()).forEach(a -> byId.put(a.getId(), a));
+        List<TopApp> out = new ArrayList<>();
+        for (Agg r : rows) {
+            AppDO app = byId.get(r.appId());
+            if (app != null && app.getStatus() != null && app.getStatus() == 1) {
+                out.add(new TopApp(app, r.num()));
+            }
+        }
+        return out;
+    }
+
     /** 全站访问排行（近 N 天） */
     public List<TopApp> topVisited(int days, int limit) {
         QueryWrapper<AppAccessDO> qw = new QueryWrapper<>();

@@ -5,6 +5,7 @@ import { usePortalStore } from '@/stores/portal'
 import { providersApi, usageStatsApi } from '@/api/model'
 import { topAppsApi } from '@/api/portal'
 import IconTile from '@/components/IconTile.vue'
+import ActivityHeatmap from '@/components/ActivityHeatmap.vue'
 import type { TopApp, UsageStats } from '@/types'
 
 defineOptions({ name: 'DashboardView' })
@@ -107,6 +108,8 @@ onUnmounted(() => {
         <el-radio-button :value="30">近 30 天</el-radio-button>
       </el-radio-group>
     </div>
+
+    <ActivityHeatmap />
 
     <div class="sp-stats">
       <div class="sp-stat sp-card">

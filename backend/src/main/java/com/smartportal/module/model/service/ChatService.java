@@ -55,10 +55,10 @@ public class ChatService {
     public ChatResp chat(Long userId, ChatReq req) {
         Prepared p = prepare(userId, req);
         List<ChatMessage> history = loadMessages(p.conv().getId());
-        history.add(ChatMessage.user(req.getContent()));
+        history.add(userMessage(req));
 
         Outcome o = callWithFallback(userId, p.target(), history);
-        messageMapper.insert(message(p.conv().getId(), ChatMessage.USER, req.getContent(), null));
+        messageMapper.insert(message(p.conv().getId(), ChatMessage.USER, storedContent(req), null));
         ChatMessage reply = ChatMessage.assistant(o.result().content());
         messageMapper.insert(message(p.conv().getId(), ChatMessage.ASSISTANT, reply.content(), o.result().completionTokens()));
         return resp(p.conv(), p.target(), o, reply, p.agentId());
@@ -68,8 +68,8 @@ public class ChatService {
     public ChatResp chatStream(Long userId, ChatReq req, Consumer<String> onDelta, Runnable onReset) {
         Prepared p = prepare(userId, req);
         List<ChatMessage> history = loadMessages(p.conv().getId());
-        history.add(ChatMessage.user(req.getContent()));
-        ChatMessageDO userMsg = message(p.conv().getId(), ChatMessage.USER, req.getContent(), null);
+        history.add(userMessage(req));
+        ChatMessageDO userMsg = message(p.conv().getId(), ChatMessage.USER, storedContent(req), null);
         messageMapper.insert(userMsg);
 
         try {
@@ -127,6 +127,42 @@ public class ChatService {
         conversationMapper.deleteByIds(ids);
     }
 
+    // ---------- 图片 ----------
+
+    /** 单张图片 data URL 的最大长度（约对应 1.5MB 图片） */
+    private static final int IMAGE_MAX_CHARS = 2_000_000;
+    private static final java.util.regex.Pattern IMAGE = java.util.regex.Pattern
+            .compile("data:image/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+");
+
+    /** 带图片的消息只能发给开启了「支持图片输入」的供应商 */
+    private static void requireVision(ModelProviderDO p, List<String> images) {
+        if (images == null || images.isEmpty()) {
+            return;
+        }
+        if (p.getVision() == null || p.getVision() != 1) {
+            throw new BusinessException(ErrorCode.MODEL_NO_VISION,
+                    "「" + p.getName() + "」未开启图片输入，请让管理员在模型管理中勾选“支持图片输入”");
+        }
+        for (String img : images) {
+            if (img == null || img.length() > IMAGE_MAX_CHARS || !IMAGE.matcher(img).matches()) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "图片格式无效：仅支持 PNG / JPG / WebP / GIF，单张不超过 1.5MB");
+            }
+        }
+    }
+
+    /** 发给模型的消息：文字加图片 */
+    private static ChatMessage userMessage(ChatReq req) {
+        return req.getImages() == null || req.getImages().isEmpty()
+                ? ChatMessage.user(req.getContent())
+                : ChatMessage.user(req.getContent(), List.copyOf(req.getImages()));
+    }
+
+    /** 保存到会话里的内容：图片不保存，只留下张数标记 */
+    private static String storedContent(ChatReq req) {
+        int n = req.getImages() == null ? 0 : req.getImages().size();
+        return n == 0 ? req.getContent() : req.getContent() + "\n\n[图片 ×" + n + "]";
+    }
+
     // ---------- 内部 ----------
 
     private ChatResp resp(ChatConversationDO conv, Target t, Outcome o, ChatMessage reply, Long agentId) {
@@ -148,6 +184,7 @@ public class ChatService {
         // 请求未指定智能体时沿用会话原有的智能体，保证同一段对话的角色设定保持一致
         Long agentId = req.getAgentId() != null ? req.getAgentId() : (conv == null ? null : conv.getAgentId());
         Target t = target(agentId, req.getProviderCode(), req.getTemperature());
+        requireVision(t.provider(), req.getImages());
         quotaService.assertAllowed(t.provider());
         if (conv == null) {
             conv = new ChatConversationDO();

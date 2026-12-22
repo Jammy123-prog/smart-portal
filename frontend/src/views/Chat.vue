@@ -4,15 +4,18 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ChatDotRound,
+  Close,
   CopyDocument,
   DataAnalysis,
   Delete,
   Download,
   MoreFilled,
+  Paperclip,
   Plus,
   Promotion,
   RefreshLeft,
   Search,
+  Tickets,
 } from '@element-plus/icons-vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
@@ -28,6 +31,7 @@ import {
   providersApi,
   renameConversationApi,
 } from '@/api/model'
+import { addWorkLogApi } from '@/api/report'
 import type { ChatMessage, CompareRound, Conversation, ModelProvider } from '@/types'
 import { useAuthStore } from '@/stores/auth'
 import { usePortalStore } from '@/stores/portal'
@@ -220,7 +224,8 @@ async function regenerate() {
 
 async function send(text?: string) {
   if (compareMode.value) return sendCompare(text)
-  const content = (text ?? input.value).trim()
+  const withImages = images.value.length > 0
+  const content = (text ?? input.value).trim() || (withImages ? '请分析这张图片' : '')
   if (!content || streaming.value) return
   if (activeBlocked.value) {
     ElMessage.warning(`「${activeProvider.value?.name}」今日费用已达上限，暂时无法对话`)
@@ -232,7 +237,9 @@ async function send(text?: string) {
   }
   input.value = ''
   errorMsg.value = ''
-  messages.value.push({ role: 'user', content })
+  const pending = withImages ? images.value : []
+  images.value = []
+  messages.value.push({ role: 'user', content: withImages ? `${content}\n\n[图片 ×${pending.length}]` : content })
   const reply: Msg = { role: 'assistant', content: '' }
   messages.value.push(reply)
   streaming.value = true
@@ -248,6 +255,7 @@ async function send(text?: string) {
         agentId: currentAgentId.value ?? undefined,
         content,
         temperature: temperature.value ?? undefined,
+        images: pending.length ? pending : undefined,
       },
       (f) => {
         if (f.type === 'delta') {
@@ -290,6 +298,103 @@ async function send(text?: string) {
 
 function stop() {
   abort?.abort()
+}
+
+// ---------- 截图提问 ----------
+
+/** 待发送的图片（data URL），最多 4 张 */
+const images = ref<string[]>([])
+const fileInput = ref<HTMLInputElement | null>(null)
+const IMAGE_MAX = 4
+const IMAGE_SIDE = 1280
+
+function onFileChange(e: Event) {
+  const el = e.target as HTMLInputElement
+  addImages(el.files)
+  el.value = ''
+}
+
+/** 在输入框里直接 Ctrl + V 粘贴截图 */
+function onPaste(e: ClipboardEvent) {
+  const files = e.clipboardData?.files
+  if (files?.length) addImages(files)
+}
+
+async function addImages(files: FileList | null | undefined) {
+  if (!files?.length) return
+  for (const file of Array.from(files)) {
+    if (!file.type.startsWith('image/')) {
+      ElMessage.warning('只能添加图片')
+      continue
+    }
+    if (images.value.length >= IMAGE_MAX) {
+      ElMessage.warning(`一条消息最多 ${IMAGE_MAX} 张图片`)
+      break
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      ElMessage.warning(`${file.name} 超过 20MB，无法添加`)
+      continue
+    }
+    try {
+      images.value.push(await shrink(file))
+    } catch {
+      ElMessage.error(`${file.name} 读取失败`)
+    }
+  }
+}
+
+/** 压缩到最长边 1280 像素的 JPEG，控制请求体大小 */
+function shrink(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      URL.revokeObjectURL(url)
+      const scale = Math.min(1, IMAGE_SIDE / Math.max(img.width, img.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(img.width * scale))
+      canvas.height = Math.max(1, Math.round(img.height * scale))
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        reject(new Error('canvas unavailable'))
+        return
+      }
+      // 透明区域填白，避免转成 JPEG 后发黑
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+      resolve(canvas.toDataURL('image/jpeg', 0.88))
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('image load failed'))
+    }
+    img.src = url
+  })
+}
+
+// ---------- 记入周报 ----------
+
+/** 把一条回答保存为今天的工作记录，保存前可以修改 */
+async function saveToWorkLog(content: string) {
+  try {
+    const { value } = await ElMessageBox.prompt('保存为今天的工作记录，可先修改内容', '记入今日工作', {
+      inputValue: content.length > 1900 ? `${content.slice(0, 1900)}…` : content,
+      inputType: 'textarea',
+      confirmButtonText: '保存',
+      cancelButtonText: '取消',
+    })
+    await addWorkLogApi(isoToday(), value.trim())
+    ElMessage.success('已记入今日工作记录，可在周报助手中查看')
+  } catch {
+    /* 取消或保存失败（请求层已提示错误） */
+  }
+}
+
+function isoToday() {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
 // ---------- 智能体 ----------
@@ -597,6 +702,9 @@ onUnmounted(() => {
                 <el-tooltip content="复制" placement="top">
                   <el-button text size="small" :icon="CopyDocument" @click="copy(m.content)" />
                 </el-tooltip>
+                <el-tooltip content="记入今日工作（周报助手）" placement="top">
+                  <el-button text size="small" :icon="Tickets" @click="saveToWorkLog(m.content)" />
+                </el-tooltip>
                 <el-tooltip v-if="i === messages.length - 1" content="重新生成" placement="top">
                   <el-button text size="small" :icon="RefreshLeft" @click="regenerate" />
                 </el-tooltip>
@@ -615,6 +723,16 @@ onUnmounted(() => {
       </div>
 
       <div class="input">
+        <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onFileChange" />
+        <div v-if="images.length" class="thumbs">
+          <div v-for="(img, i) in images" :key="i" class="thumb">
+            <img :src="img" alt="待发送的图片" />
+            <el-button class="thumb-rm" text size="small" :icon="Close" @click="images.splice(i, 1)" />
+          </div>
+          <span v-if="activeProvider && activeProvider.vision !== 1" class="thumb-warn">
+            当前模型「{{ activeProvider.name }}」未开启图片输入，发送前请在模型管理中勾选“支持图片输入”
+          </span>
+        </div>
         <el-input
           v-model="input"
           type="textarea"
@@ -623,8 +741,12 @@ onUnmounted(() => {
           :disabled="!compareMode && activeBlocked"
           :placeholder="inputPlaceholder"
           @keydown.enter.exact.prevent="send()"
+          @paste="onPaste"
         />
         <div class="input-bar">
+          <el-tooltip v-if="!compareMode" content="上传图片（也可以直接粘贴截图）" placement="top">
+            <el-button text :icon="Paperclip" :disabled="images.length >= IMAGE_MAX" @click="fileInput?.click()" />
+          </el-tooltip>
           <PromptLibrary v-if="!compareMode" @select="(t: string) => (input = t)" />
           <span class="spacer" />
           <span class="hint sp-mono">{{ input.length }} / 8000</span>
@@ -633,7 +755,7 @@ onUnmounted(() => {
             v-else
             type="primary"
             :icon="Promotion"
-            :disabled="!input.trim() || (!compareMode && activeBlocked)"
+            :disabled="(!input.trim() && !images.length) || (!compareMode && activeBlocked)"
             @click="send()"
           >
             {{ compareMode ? '发送对比' : '发送' }}
@@ -905,6 +1027,40 @@ onUnmounted(() => {
 .input {
   padding: 12px 16px;
   border-top: 1px solid var(--sp-border);
+}
+.thumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.thumb {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--sp-border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--sp-fill);
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.thumb-rm {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 2px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+.thumb-warn {
+  font-size: 12px;
+  color: var(--el-color-warning);
 }
 .input-bar {
   display: flex;

@@ -65,6 +65,7 @@ function edit(row?: ModelProvider) {
           outputPrice: 0,
           dailyLimit: 0,
           limitAction: 'WARN',
+          vision: 0,
         },
   )
   visible.value = true
@@ -303,6 +304,8 @@ onMounted(() => {
           <el-form-item label="选项">
             <el-checkbox :model-value="form.enabled === 1" @change="form.enabled = form.enabled === 1 ? 0 : 1">启用</el-checkbox>
             <el-checkbox :model-value="form.isDefault === 1" @change="form.isDefault = form.isDefault === 1 ? 0 : 1">设为默认供应商</el-checkbox>
+            <el-checkbox :model-value="form.vision === 1" @change="form.vision = form.vision === 1 ? 0 : 1">支持图片输入</el-checkbox>
+            <div class="tip">支持图片输入的模型可以在对话里粘贴或上传截图提问（如通义千问 VL、GLM-4V 等）；普通文本模型请勿勾选。</div>
           </el-form-item>
           <el-form-item label="备注"><el-input v-model="form.remark" maxlength="200" /></el-form-item>
         </el-form>

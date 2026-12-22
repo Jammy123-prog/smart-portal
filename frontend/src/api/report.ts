@@ -17,6 +17,10 @@ export const deleteWorkLogApi = (id: number) => http.delete(`/api/report/logs/${
 export const searchWorkLogsApi = (keyword: string) =>
   http.get('/api/report/logs/search', { params: { keyword } }).then((r) => r.data.data as WorkLog[])
 
+/** 把时间段内已完成的待办带入工作记录，返回带入条数 */
+export const importTodosApi = (start: string, end: string) =>
+  http.post('/api/report/logs/import-todos', { start, end }).then((r) => (r.data.data as { imported: number }).imported)
+
 export const reportTemplateApi = () =>
   http.get('/api/report/template').then((r) => (r.data.data as ReportTemplateInfo | null) ?? null)
 

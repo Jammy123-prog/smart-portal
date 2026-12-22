@@ -18,4 +18,7 @@ public class WorkLogDO extends BaseEntity {
     private LocalDate workDate;
 
     private String content;
+
+    /** 来源记录的编号：由待办带入时为待办 id，手工记录时为空 */
+    private Long sourceId;
 }
