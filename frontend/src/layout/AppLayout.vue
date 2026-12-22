@@ -181,9 +181,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 <style scoped>
 .layout {
+  --side-w: 180px;
   display: grid;
   height: 100%;
-  grid-template-columns: auto 1fr;
+  /* 第一列必须定宽：auto 会被横跨两列的页签栏撑宽，在侧边栏右侧留出空白 */
+  grid-template-columns: var(--side-w) 1fr;
   grid-template-rows: 48px 36px 1fr 24px;
   grid-template-areas:
     'header header'
@@ -272,7 +274,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 }
 .sidebar {
   grid-area: sidebar;
-  width: 180px;
+  width: var(--side-w);
   background: var(--sp-header);
   border-right: 1px solid var(--sp-border);
   display: flex;
@@ -281,8 +283,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   transition: width 0.15s;
   overflow: hidden;
 }
-.collapsed .sidebar {
-  width: 56px;
+.collapsed {
+  --side-w: 56px;
 }
 .group-title {
   font-size: 11px;
@@ -340,8 +342,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 @media (max-width: 768px) {
   .layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: 48px 1fr;
+  grid-template-columns: 1fr;
+  grid-template-rows: 48px 1fr;
     grid-template-areas:
       'header'
       'main';
