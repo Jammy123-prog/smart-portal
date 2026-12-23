@@ -345,3 +345,64 @@ export interface Activity {
   streak: number
   days: ActivityDay[]
 }
+
+// ---------- 出差助手 ----------
+
+export type TripType = 'project' | 'visit' | 'meeting' | 'biz' | 'other' | string
+
+/** 一次出差 */
+export interface Trip {
+  id: number
+  startDate: string
+  endDate: string
+  /** 目的地（城市或地点） */
+  destination: string
+  /** 出差事项 */
+  purpose: string
+  type: TripType
+  remark: string | null
+  createTime?: string
+}
+
+/** 保存后的结果：记录本身，以及与它日期重叠的其他出差 */
+export interface TripSaveResult {
+  trip: Trip
+  conflicts: Trip[]
+}
+
+export interface TripDestination {
+  destination: string
+  trips: number
+  days: number
+}
+
+export interface TripMonth {
+  month: string
+  trips: number
+  days: number
+}
+
+export interface TripTypeStat {
+  type: TripType
+  label: string
+  trips: number
+  days: number
+}
+
+export interface TripStats {
+  start: string
+  end: string
+  tripCount: number
+  /** 自然日天数 */
+  days: number
+  workdays: number
+  weekendDays: number
+  destinations: number
+  avgDays: number
+  longest: { id: number; destination: string; startDate: string; endDate: string; days: number } | null
+  topDestinations: TripDestination[]
+  monthly: TripMonth[]
+  byType: TripTypeStat[]
+  /** 上一个等长时间段内的出差情况 */
+  prev: { tripCount: number; days: number }
+}

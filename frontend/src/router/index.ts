@@ -17,6 +17,7 @@ const router = createRouter({
         { path: 'dashboard', name: 'dashboard', component: () => import('@/views/Dashboard.vue'), meta: { title: '数据看板', icon: 'TrendCharts' } },
         { path: 'chat', name: 'chat', component: () => import('@/views/Chat.vue'), meta: { title: 'AI 助手', icon: 'ChatDotRound' } },
         { path: 'report', name: 'report', component: () => import('@/views/Report.vue'), meta: { title: '周报助手', icon: 'Tickets' } },
+        { path: 'travel', name: 'travel', component: () => import('@/views/Travel.vue'), meta: { title: '出差助手', icon: 'Suitcase' } },
         { path: 'apps', name: 'apps', component: () => import('@/views/AppsAdmin.vue'), meta: { title: '应用管理', icon: 'Grid', admin: true } },
         { path: 'models', name: 'models', component: () => import('@/views/ModelsAdmin.vue'), meta: { title: '模型管理', icon: 'Setting', admin: true } },
         { path: 'users', name: 'users', component: () => import('@/views/UsersAdmin.vue'), meta: { title: '用户管理', icon: 'User', admin: true } },
