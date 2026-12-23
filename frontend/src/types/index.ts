@@ -406,3 +406,121 @@ export interface TripStats {
   /** 上一个等长时间段内的出差情况 */
   prev: { tripCount: number; days: number }
 }
+
+// ---------- 项目管理助手 ----------
+
+export type PmStatus = 'active' | 'paused' | 'done' | 'closed' | string
+
+/** 一个项目 */
+export interface PmProject {
+  id: number
+  name: string
+  description: string | null
+  status: PmStatus
+  priority: string
+  /** 完成进度 0 - 100 */
+  progress: number
+  startDate: string | null
+  dueDate: string | null
+  /** 默认审批领导 */
+  leader: string | null
+}
+
+/** 项目及其汇总信息 */
+export interface PmProjectItem {
+  project: PmProject
+  milestoneTotal: number
+  milestoneDone: number
+  nextMilestone: string | null
+  nextMilestoneDate: string | null
+  openBlockers: number
+  pendingResources: number
+  pendingApprovals: number
+  overdue: boolean
+  dueSoon: boolean
+}
+
+/** 进展记录 */
+export interface PmLog {
+  id: number
+  projectId: number
+  workDate: string
+  content: string
+  progress: number | null
+}
+
+/** 节点 */
+export interface PmMilestone {
+  id: number
+  projectId: number
+  title: string
+  dueDate: string | null
+  status: string
+  doneDate: string | null
+}
+
+/** 卡点 */
+export interface PmBlocker {
+  id: number
+  projectId: number
+  title: string
+  detail: string | null
+  owner: string | null
+  raisedDate: string
+  status: string
+  resolvedDate: string | null
+  resolution: string | null
+}
+
+/** 所需资源 */
+export interface PmResource {
+  id: number
+  projectId: number
+  name: string
+  amount: string | null
+  status: string
+  note: string | null
+}
+
+/** 审批事项 */
+export interface PmApproval {
+  id: number
+  projectId: number
+  title: string
+  approver: string | null
+  submitDate: string
+  status: string
+  resultDate: string | null
+  remark: string | null
+}
+
+export interface PmDetail {
+  logs: PmLog[]
+  milestones: PmMilestone[]
+  blockers: PmBlocker[]
+  resources: PmResource[]
+  approvals: PmApproval[]
+}
+
+export type PmChildKind = 'logs' | 'milestones' | 'blockers' | 'resources' | 'approvals'
+
+/** 近期议程中的一项：project 项目到期 / milestone 节点 / approval 审批 / blocker 卡点 */
+export interface PmAgenda {
+  kind: string
+  text: string
+  date: string | null
+  projectId: number
+}
+
+export interface PmOverview {
+  total: number
+  active: number
+  paused: number
+  done: number
+  overdue: number
+  dueSoon: number
+  blocked: number
+  awaitingApproval: number
+  milestoneOpen: number
+  agenda: PmAgenda[]
+}
