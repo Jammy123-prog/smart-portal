@@ -256,4 +256,42 @@ class PortalApplicationTests {
                 .isEqualTo(com.smartportal.module.portal.service.AppHealthService.DOWN);
         org.assertj.core.api.Assertions.assertThat(s.costMs()).isLessThan(8000);
     }
+
+    @Test
+    void healthProbeWorksWithServersThatIgnoreHttp2Upgrade() throws Exception {
+        // 模拟 Vite 这类开发服务器：普通请求返回 200，带「升级到 HTTP/2」请求头的请求不响应
+        try (java.net.ServerSocket server = new java.net.ServerSocket(0, 0, java.net.InetAddress.getLoopbackAddress())) {
+            Thread worker = new Thread(() -> {
+                while (!server.isClosed()) {
+                    try (java.net.Socket s = server.accept()) {
+                        s.setSoTimeout(3000);
+                        StringBuilder head = new StringBuilder();
+                        int b;
+                        // 只读请求头部分
+                        while ((b = s.getInputStream().read()) >= 0 && head.length() < 8192) {
+                            head.append((char) b);
+                            if (head.toString().endsWith("\r\n\r\n")) break;
+                        }
+                        if (head.toString().toLowerCase().contains("upgrade: h2c")) {
+                            continue; // 不作任何响应，直接断开
+                        }
+                        s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+                    } catch (Exception ignored) {
+                        // 测试结束时服务端套接字已关闭
+                    }
+                }
+            });
+            worker.setDaemon(true);
+            worker.start();
+
+            com.smartportal.module.portal.entity.AppDO app = new com.smartportal.module.portal.entity.AppDO();
+            app.setId(-3L);
+            app.setUrl("http://127.0.0.1:" + server.getLocalPort() + "/");
+            com.smartportal.module.portal.service.AppHealthService.Status s = healthService.probe(app);
+            org.assertj.core.api.Assertions.assertThat(s.state())
+                    .isEqualTo(com.smartportal.module.portal.service.AppHealthService.UP);
+            org.assertj.core.api.Assertions.assertThat(s.code()).isEqualTo(200);
+        }
+    }
 }

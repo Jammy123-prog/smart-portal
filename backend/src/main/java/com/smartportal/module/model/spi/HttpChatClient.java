@@ -25,6 +25,8 @@ public abstract class HttpChatClient implements ChatModelClient {
     protected static final ObjectMapper JSON = new ObjectMapper();
 
     private final HttpClient http = HttpClient.newBuilder()
+            // 固定用 HTTP/1.1，避免内网 http:// 模型服务因 HTTP/2 升级请求头而不响应
+            .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(10))
             .build();
 

@@ -53,6 +53,9 @@ public class AppHealthService {
     private final Map<Long, Status> cache = new ConcurrentHashMap<>();
     private final ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor();
     private final HttpClient http = HttpClient.newBuilder()
+            // 固定用 HTTP/1.1：默认会向 http:// 地址附带「升级到 HTTP/2」的请求头，
+            // 部分内网服务（如 Vite 开发服务器）遇到该请求头后一直不响应，会被误判为无法访问
+            .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(5))
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();

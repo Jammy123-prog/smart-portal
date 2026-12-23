@@ -39,6 +39,8 @@ public class LaunchManager {
     private static final int MAX_SERVICES = 8;
     private static final int MAX_TASKS = 8;
     private static final HttpClient HTTP = HttpClient.newBuilder()
+            // 固定用 HTTP/1.1，避免 http:// 健康检查地址因 HTTP/2 升级请求头而不响应
+            .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(2))
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
