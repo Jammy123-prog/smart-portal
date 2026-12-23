@@ -146,7 +146,11 @@ public class TripService {
         if (id == null) {
             tripMapper.insert(t);
         } else {
-            tripMapper.updateById(t);
+            // 逐字段赋值，清空的备注也能保存为空
+            tripMapper.update(null, Wrappers.<TripDO>lambdaUpdate().eq(TripDO::getId, id)
+                    .set(TripDO::getStartDate, start).set(TripDO::getEndDate, end)
+                    .set(TripDO::getDestination, destination).set(TripDO::getPurpose, purpose)
+                    .set(TripDO::getType, type).set(TripDO::getRemark, remark));
         }
         return new TripView(t, conflicts(userId, t));
     }

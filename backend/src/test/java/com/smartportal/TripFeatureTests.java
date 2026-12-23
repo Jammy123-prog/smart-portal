@@ -66,7 +66,11 @@ class TripFeatureTests {
 
     @Test
     void addUpdateAndDeleteTrip() throws Exception {
-        long id = add("2026-03-02", "2026-03-04", "杭州");
+        String withRemark = call(post("/api/trip").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"startDate\":\"2026-03-02\",\"endDate\":\"2026-03-04\",\"destination\":\"杭州\",\"purpose\":\"现场支持\",\"type\":\"visit\",\"remark\":\"同行小李\"}"));
+        long id = ((Number) JsonPath.read(withRemark, "$.data.trip.id")).longValue();
+        assertThat(JsonPath.<String>read(withRemark, "$.data.trip.remark")).isEqualTo("同行小李");
         String listJson = call(get("/api/trip/list").header("Authorization", token));
         assertThat(JsonPath.<String>read(listJson, "$.data[0].destination")).isEqualTo("杭州");
         assertThat(JsonPath.<String>read(listJson, "$.data[0].purpose")).isEqualTo("现场支持");
@@ -80,6 +84,8 @@ class TripFeatureTests {
         assertThat(JsonPath.<String>read(listJson, "$.data[0].endDate")).isEqualTo("2026-03-06");
         assertThat(JsonPath.<String>read(listJson, "$.data[0].destination")).isEqualTo("苏州");
         assertThat(JsonPath.<String>read(listJson, "$.data[0].type")).isEqualTo("other");
+        // 修改时不再带备注，原备注会被清空
+        assertThat(JsonPath.<String>read(listJson, "$.data[0].remark")).isNull();
 
         call(delete("/api/trip/" + id).header("Authorization", token));
         assertThat(JsonPath.<Integer>read(call(get("/api/trip/list").header("Authorization", token)), "$.data.length()"))
