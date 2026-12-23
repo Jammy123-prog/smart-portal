@@ -20,7 +20,7 @@ defineOptions({ name: 'TravelView' })
 /**
  * 出差助手
  * 记录每次出差的起止日期、地点与事项；默认统计今年至今，可切换到去年、近 12 个月或任意时间段，
- * 展示出差次数与天数、月度趋势、常去地点、全年出差日历和明细，明细可导出
+ * 展示出差次数与天数、可按逐日 / 月度 / 年度切换的趋势、常去地点、出差日历和明细，明细可导出
  */
 
 // ---------- 日期工具 ----------
@@ -86,6 +86,90 @@ function pickRange(value: unknown) {
 
 const rangeLabel = computed(() => `${range.value[0]} 至 ${range.value[1]}`)
 const inThisYear = computed(() => range.value[0].slice(0, 4) === range.value[1].slice(0, 4))
+/** 统计期的总天数（含首尾） */
+const rangeDays = computed(() => countDays(range.value[0], range.value[1]))
+/** 统计期跨过的月份数 */
+const monthCount = computed(() => {
+  const [s, e] = range.value
+  return (Number(e.slice(0, 4)) - Number(s.slice(0, 4))) * 12 + Number(e.slice(5, 7)) - Number(s.slice(5, 7)) + 1
+})
+/** 统计期跨过的年份数 */
+const yearCount = computed(() => Number(range.value[1].slice(0, 4)) - Number(range.value[0].slice(0, 4)) + 1)
+
+// ---------- 趋势粒度 ----------
+/** 趋势图按什么汇总：逐日、月度或年度 */
+type Granularity = 'day' | 'month' | 'year'
+const GRANULARITIES: { value: Granularity; label: string }[] = [
+  { value: 'day', label: '逐日' },
+  { value: 'month', label: '月度' },
+  { value: 'year', label: '年度' },
+]
+/** 逐日最多展示三个月，再长就看月度 */
+const MAX_DAY_POINTS = 92
+const granularityAvailable = computed<Record<Granularity, boolean>>(() => ({
+  day: rangeDays.value <= MAX_DAY_POINTS,
+  month: true,
+  year: yearCount.value > 1,
+}))
+/** 用户手动选择的粒度；为 auto 时按统计期长短自动选择 */
+const granularity = ref<Granularity | 'auto'>('auto')
+const activeGranularity = computed<Granularity>(() => {
+  if (granularity.value !== 'auto' && granularityAvailable.value[granularity.value]) return granularity.value
+  if (rangeDays.value <= 62) return 'day'
+  return monthCount.value <= 36 ? 'month' : 'year'
+})
+const GRANULARITY_NAME: Record<Granularity, string> = { day: '逐日趋势', month: '月度趋势', year: '年度趋势' }
+
+interface TrendPoint {
+  label: string
+  /** 提示框里的完整名称 */
+  tip: string
+  trips: number
+  days: number
+}
+
+/**
+ * 趋势图的各个数据点。月度、年度的次数与天数取自统计接口；
+ * 逐日的天数由明细按天展开得到（跨出统计期的部分不计）
+ */
+const trend = computed<TrendPoint[]>(() => {
+  const g = activeGranularity.value
+  const monthly = stats.value?.monthly ?? []
+  if (g === 'month') {
+    return monthly.map((m) => ({ label: inThisYear.value ? `${Number(m.month.slice(5))}月` : m.month.slice(2), tip: `${m.month.slice(0, 4)} 年 ${Number(m.month.slice(5))} 月`, trips: m.trips, days: m.days }))
+  }
+  if (g === 'year') {
+    const byYear = new Map<string, TrendPoint>()
+    for (const m of monthly) {
+      const y = m.month.slice(0, 4)
+      const p = byYear.get(y) ?? { label: `${y}年`, tip: `${y} 年`, trips: 0, days: 0 }
+      p.trips += m.trips
+      p.days += m.days
+      byYear.set(y, p)
+    }
+    return Array.from(byYear.values())
+  }
+  const cover = new Map<string, number>()
+  const starts = new Map<string, number>()
+  for (const t of trips.value) {
+    const a = t.startDate < range.value[0] ? range.value[0] : t.startDate
+    const b = t.endDate > range.value[1] ? range.value[1] : t.endDate
+    if (a > b) continue
+    starts.set(a, (starts.get(a) ?? 0) + 1)
+    for (let d = fromIso(a), i = 0; i < MAX_DAY_POINTS && iso(d) <= b; d = addDays(d, 1), i++) {
+      const key = iso(d)
+      cover.set(key, (cover.get(key) ?? 0) + 1)
+    }
+  }
+  const out: TrendPoint[] = []
+  for (let i = 0; i < rangeDays.value; i++) {
+    const key = iso(addDays(fromIso(range.value[0]), i))
+    out.push({ label: key.slice(5).replace('-', '/'), tip: key, trips: starts.get(key) ?? 0, days: cover.get(key) ?? 0 })
+  }
+  return out
+})
+/** 趋势图各数据点的天数之和，应与「出差天数」一致 */
+const trendDays = computed(() => trend.value.reduce((sum, p) => sum + p.days, 0))
 
 // ---------- 数据 ----------
 const loading = ref(false)
@@ -103,7 +187,11 @@ const shown = computed(() => {
   )
 })
 
+/** 每次加载的序号；日期范围快速切换时，只采用最后一次请求的结果 */
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const [s, list, up] = await Promise.all([
@@ -111,15 +199,28 @@ async function load() {
       tripsApi(range.value[0], range.value[1]),
       tripsApi(today, iso(addDays(new Date(), 30))),
     ])
+    if (seq !== loadSeq) return
     stats.value = s
     trips.value = list
     upcoming.value = up.filter((t) => t.endDate >= today)
   } catch {
     /* 请求层已提示错误 */
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
+
+/** 选择趋势图的汇总方式 */
+function pickGranularity(value: string | number | boolean | undefined) {
+  const g = String(value) as Granularity
+  granularity.value = granularityAvailable.value[g] ? g : 'auto'
+}
+
+// 日期范围变化后重新统计；趋势图回到按统计期长短自动选择
+watch(range, () => {
+  granularity.value = 'auto'
+  load()
+})
 
 // ---------- 统计卡片 ----------
 /** 与上一个等长时间段相比的变化文字 */
@@ -129,6 +230,8 @@ function compare(cur: number, prev: number, unit: string) {
   return `较上一时段${diff > 0 ? '多' : '少'} ${Math.abs(diff)} ${unit}`
 }
 const workdayRate = computed(() => (stats.value?.days ? Math.round((stats.value.workdays * 100) / stats.value.days) : 0))
+/** 统计期里有多大比例的日子在出差 */
+const travelRate = computed(() => (stats.value?.days ? Math.round((stats.value.days * 100) / rangeDays.value) : 0))
 
 function statusOf(t: Trip): { text: string; type: 'success' | 'warning' | 'info' } {
   if (t.endDate < today) return { text: '已结束', type: 'info' }
@@ -157,34 +260,45 @@ function renderCharts() {
   const axis = cssVar('--sp-text-3')
   const line = cssVar('--sp-border')
   const accent = cssVar('--sp-accent')
-  const s = stats.value
-
-  // 月度趋势：柱为出差天数，线为出差次数
+  // 趋势图：柱为出差天数，线为出差次数
   monthChart?.dispose()
   if (monthEl.value) {
     monthChart = echarts.init(monthEl.value)
-    const labels = s.monthly.map((m) => (inThisYear.value ? `${Number(m.month.slice(5))}月` : m.month.slice(2)))
+    const points = trend.value
+    const daily = activeGranularity.value === 'day'
     monthChart.setOption({
       grid: { left: 44, right: 44, top: 30, bottom: 28 },
       tooltip: {
         trigger: 'axis',
-        formatter: (ps: { axisValue: string; seriesName: string; value: number }[]) =>
-          `${ps[0].axisValue}<br/>` + ps.map((p) => `${p.seriesName}：${p.value}`).join('<br/>'),
+        formatter: (ps: { data: TrendPoint; seriesName: string; value: number }[]) =>
+          `${ps[0].data.tip}<br/>` + ps.map((p) => `${p.seriesName}：${p.value}`).join('<br/>'),
       },
-      xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: line } }, axisLabel: { color: axis } },
+      xAxis: {
+        type: 'category',
+        data: points.map((p) => p.label),
+        axisLine: { lineStyle: { color: line } },
+        // 点位较多时自动隐藏重叠的刻度文字，鼠标悬停仍能看全
+        axisLabel: { color: axis, hideOverlap: true },
+      },
       yAxis: [
         { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: line } }, axisLabel: { color: axis } },
         { type: 'value', minInterval: 1, show: false },
       ],
       series: [
         {
-          name: '出差天数',
+          name: daily ? '在途天数' : '出差天数',
           type: 'bar',
-          data: s.monthly.map((m) => m.days),
-          barMaxWidth: 26,
+          data: points.map((p) => ({ value: p.days, tip: p.tip })),
+          barMaxWidth: activeGranularity.value === 'year' ? 48 : 26,
           itemStyle: { color: accent, borderRadius: [4, 4, 0, 0] },
         },
-        { name: '出差次数', type: 'line', yAxisIndex: 1, data: s.monthly.map((m) => m.trips), smooth: true },
+        {
+          name: '出差次数',
+          type: 'line',
+          yAxisIndex: 1,
+          data: points.map((p) => ({ value: p.trips, tip: p.tip })),
+          smooth: true,
+        },
       ],
     })
   }
@@ -254,7 +368,7 @@ watch(
 )
 
 watch(
-  [stats, calendarYears],
+  [stats, trips, calendarYears, activeGranularity],
   () => nextTick(renderCharts),
 )
 
@@ -446,6 +560,11 @@ async function exportCsv() {
         <div class="value">{{ stats?.destinations ?? 0 }}<small>个</small></div>
         <div class="sub">{{ stats?.topDestinations[0] ? `最常去：${stats.topDestinations[0].destination}` : '' }}</div>
       </div>
+      <div class="sp-stat sp-card">
+        <div class="label">在途占比</div>
+        <div class="value">{{ travelRate }}<small>%</small></div>
+        <div class="sub">统计期共 {{ rangeDays }} 天，其中出差 {{ stats?.days ?? 0 }} 天</div>
+      </div>
     </div>
 
     <div v-if="upcoming.length" class="sp-card upcoming">
@@ -459,7 +578,26 @@ async function exportCsv() {
 
     <div class="charts">
       <div class="sp-card chart">
-        <div class="chart-title">月度趋势<span class="chart-sub">柱为出差天数，线为出差次数</span></div>
+        <div class="trend-head">
+          <div class="chart-title">
+            {{ GRANULARITY_NAME[activeGranularity] }}
+            <span class="chart-sub">
+              {{ rangeLabel }}，共 {{ trendDays }} 天；{{
+                activeGranularity === 'day' ? '柱为当天在途的天数，线为当天出发的次数' : '柱为出差天数，线为出差次数'
+              }}
+            </span>
+          </div>
+          <el-radio-group :model-value="activeGranularity" size="small" @change="pickGranularity">
+            <el-radio-button
+              v-for="g in GRANULARITIES"
+              :key="g.value"
+              :value="g.value"
+              :disabled="!granularityAvailable[g.value]"
+            >
+              {{ g.label }}
+            </el-radio-button>
+          </el-radio-group>
+        </div>
         <div ref="monthEl" class="month-canvas"></div>
       </div>
       <div class="sp-card chart">
@@ -644,6 +782,17 @@ async function exportCsv() {
   font-size: 12px;
   color: var(--sp-text-2);
   margin-left: 8px;
+}
+.trend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 4px;
+}
+.trend-head .chart-title {
+  margin-bottom: 0;
 }
 .rank-row {
   display: flex;
