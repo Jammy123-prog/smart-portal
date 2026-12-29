@@ -156,6 +156,24 @@ cd deploy && docker compose up -d --build
 | `PORTAL_CORS_ORIGINS` | 允许的前端来源，逗号分隔；生产环境填具体域名 |
 | `PORTAL_CRYPTO_KEY` | 模型 API Key 的加密密钥；留空则派生自 JWT 密钥。变更后已保存的 Key 将无法解密，需重新填写 |
 
+## 整机迁移（打包为镜像并带走数据）
+
+开发环境的数据保存在 `backend/data/portal.mv.db`，上面基于 MySQL 的部署方式不会带上这些数据。要把程序和数据原样搬到另一台设备，使用便携包：
+
+```bash
+# 1. 停止开发后端，保证数据库文件没有被占用
+mvn -f backend/pom.xml package -DskipTests -q      # 后端 jar
+cd frontend && npm run build && cd ..              # 前端产物
+# 2. 生成 release/smart-portal-portable-<日期>/ 及同名 .tar.gz
+sh deploy/portable/make-bundle.sh
+# 3. （可选）预构建镜像并导出为 release/images-amd64.tar，目标设备就不必现场构建
+cd release/smart-portal-portable-*/ && sh build.sh && cd ../..
+docker save -o release/images-amd64.tar smart-portal-backend:portable smart-portal-frontend:portable
+sh deploy/portable/make-bundle.sh                                  # 重新打包，带上镜像
+```
+
+在目标设备上解压后执行 `sh restore.sh`（Windows 可双击 `restore.bat`），门户默认运行在 8088 端口。打包文件和脚本在 `deploy/portable/`，完整说明见其中的 `HOWTO.md`；`.env` 里的 `PORTAL_JWT_SECRET` 必须保持不变，否则已保存的模型 API Key 无法解密。
+
 ## 已知限制 / 后续建议
 
 - 模型 API Key 已加密存库（AES-256-GCM），但加密密钥与程序同机部署，无法防御服务器被完全控制的情况

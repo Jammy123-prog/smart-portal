@@ -9,3 +9,6 @@ data
 # 与项目代码无关的本地资料与工具目录
 document/
 .workbuddy/
+
+# 打包产物（含数据与配置，不入库）
+release/
