@@ -13,7 +13,7 @@
 
     <groupId>com.smartportal</groupId>
     <artifactId>smart-portal-backend</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.7.0</version>
     <name>smart-portal-backend</name>
     <description>AI 智能门户：多模型接入 + 应用导航</description>
 

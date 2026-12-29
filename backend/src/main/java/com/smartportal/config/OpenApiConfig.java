@@ -15,7 +15,7 @@ public class OpenApiConfig {
     @Bean
     public OpenAPI openApi(PortalProperties props) {
         return new OpenAPI()
-                .info(new Info().title("Smart Portal API").version("0.1.0").description(props.getBrand()))
+                .info(new Info().title("Smart Portal API").version("1.7.0").description(props.getBrand()))
                 .addSecurityItem(new SecurityRequirement().addList(SCHEME))
                 .components(new io.swagger.v3.oas.models.Components().addSecuritySchemes(SCHEME,
                         new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")));
